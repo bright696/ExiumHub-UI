@@ -20,7 +20,7 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         Name = "Groupbox_" .. tostring(name),
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        ClipsDescendants = false,
+        ClipsDescendants = true,
         ZIndex = 6,
         Parent = parentColumn,
     })
@@ -85,29 +85,20 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(sep, { BackgroundColor3 = "Border" })
 
-    -- Animated clip container for buttery-smooth collapse/expand
-    local contentClip = Utility.Create("Frame", {
-        Name = "ContentClip",
+    -- Content frame inside card (card itself clips & tweens height so card + text move 100% in sync)
+    local content = Utility.Create("Frame", {
+        Name = "Content",
         Size = UDim2.new(1, 0, 0, 0),
         Position = UDim2.new(0, 0, 0, 35),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
-        ClipsDescendants = true,
         ZIndex = 7,
         Parent = card,
-    })
-
-    local content = Utility.Create("Frame", {
-        Name = "Content",
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 1,
-        ZIndex = 7,
-        Parent = contentClip,
     })
     Utility.Padding(content, 8, 11, 11, 11)
     local contentLayout = Utility.ListLayout(content, 6)
 
+    local HEADER_HEIGHT = 34
     local collapsed = false
     local animToken = 0
 
@@ -122,44 +113,35 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
 
         if not animate then
             if collapsed then
-                contentClip.AutomaticSize = Enum.AutomaticSize.None
-                contentClip.Size = UDim2.new(1, 0, 0, 0)
-                contentClip.Visible = false
+                card.AutomaticSize = Enum.AutomaticSize.None
+                card.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
                 sep.BackgroundTransparency = 1
             else
-                contentClip.Visible = true
-                contentClip.AutomaticSize = Enum.AutomaticSize.Y
-                contentClip.Size = UDim2.new(1, 0, 0, 0)
+                card.Size = UDim2.new(1, 0, 0, 0)
+                card.AutomaticSize = Enum.AutomaticSize.Y
                 sep.BackgroundTransparency = 0.55
             end
             return
         end
 
         if collapsed then
-            local curH = math.max(contentClip.AbsoluteSize.Y, content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
-            contentClip.AutomaticSize = Enum.AutomaticSize.None
-            contentClip.Size = UDim2.new(1, 0, 0, curH)
-            Utility.Tween(sep, 0.18, { BackgroundTransparency = 1 })
-            local tw = Utility.Tween(contentClip, 0.26, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-            if tw then
-                tw.Completed:Connect(function()
-                    if animToken == myToken and collapsed then
-                        contentClip.Visible = false
-                    end
-                end)
-            end
+            local curCardH = math.max(card.AbsoluteSize.Y, HEADER_HEIGHT + contentLayout.AbsoluteContentSize.Y + 20)
+            card.AutomaticSize = Enum.AutomaticSize.None
+            card.Size = UDim2.new(1, 0, 0, curCardH)
+            Utility.Tween(sep, 0.2, { BackgroundTransparency = 1 })
+            Utility.Tween(card, 0.26, { Size = UDim2.new(1, 0, 0, HEADER_HEIGHT) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         else
-            contentClip.Visible = true
-            local targetH = math.max(content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
-            contentClip.AutomaticSize = Enum.AutomaticSize.None
-            contentClip.Size = UDim2.new(1, 0, 0, 0)
-            Utility.Tween(sep, 0.2, { BackgroundTransparency = 0.55 })
-            local tw = Utility.Tween(contentClip, 0.28, { Size = UDim2.new(1, 0, 0, targetH) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            local startH = math.max(card.AbsoluteSize.Y, HEADER_HEIGHT)
+            local targetH = 35 + math.max(content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
+            card.AutomaticSize = Enum.AutomaticSize.None
+            card.Size = UDim2.new(1, 0, 0, startH)
+            Utility.Tween(sep, 0.22, { BackgroundTransparency = 0.55 })
+            local tw = Utility.Tween(card, 0.28, { Size = UDim2.new(1, 0, 0, targetH) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
             if tw then
                 tw.Completed:Connect(function()
                     if animToken == myToken and not collapsed then
-                        contentClip.Size = UDim2.new(1, 0, 0, 0)
-                        contentClip.AutomaticSize = Enum.AutomaticSize.Y
+                        card.Size = UDim2.new(1, 0, 0, 0)
+                        card.AutomaticSize = Enum.AutomaticSize.Y
                     end
                 end)
             end
