@@ -722,8 +722,9 @@ function Containers.CreateWindow(library, opts)
     })
 
     -- Resize Grip Handle (Bottom-Right PNG icon)
+    local resizeGrip = nil
     if resizable then
-        local grip = Utility.Create("TextButton", {
+        resizeGrip = Utility.Create("TextButton", {
             Name = "ResizeGrip",
             Size = UDim2.fromOffset(18, 18),
             Position = UDim2.new(1, -18, 1, -18),
@@ -732,13 +733,12 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 20,
             Parent = main,
         })
-        local gripIcon = Icons.Create(grip, "resize", 12, Themes.GetColor("TextDim"), 21)
+        local gripIcon = Icons.Create(resizeGrip, "resize", 12, Themes.GetColor("TextDim"), 21)
         if gripIcon then
             gripIcon.Position = UDim2.fromScale(0.5, 0.5)
             gripIcon.AnchorPoint = Vector2.new(0.5, 0.5)
             Themes.Register(gripIcon, { ImageColor3 = "TextDim" })
         end
-        Utility.MakeResizable(grip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr)
     end
 
     Utility.MakeDraggable(header, main, library._connMgr)
@@ -752,8 +752,21 @@ function Containers.CreateWindow(library, opts)
         _activeTab = nil,
         _searchItems = {},
         _savedHeight = clampedH,
+        _minToken = 0,
         _blurEffect = blurEffect,
     }
+
+    if resizeGrip then
+        Utility.MakeResizable(resizeGrip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr, function(_, newH)
+            if window.Minimized then
+                window.Minimized = false
+                body.Visible = true
+            end
+            if newH >= 200 then
+                window._savedHeight = newH
+            end
+        end)
+    end
 
     function window:_registerSearchItem(item)
         table.insert(self._searchItems, item)
@@ -1046,14 +1059,35 @@ function Containers.CreateWindow(library, opts)
     end
 
     function window:SetMinimized(minState)
-        self.Minimized = (minState == true)
-        if self.Minimized then
-            self._savedHeight = main.AbsoluteSize.Y
-            body.Visible = false
-            Utility.Tween(main, 0.2, { Size = UDim2.fromOffset(main.AbsoluteSize.X, 50) })
+        local targetMin = (minState == true)
+        if self.Minimized == targetMin then return end
+
+        self._minToken = (self._minToken or 0) + 1
+        local myToken = self._minToken
+
+        if targetMin then
+            -- Only save expanded height when not already minimized
+            if main.AbsoluteSize.Y >= 200 then
+                self._savedHeight = main.AbsoluteSize.Y
+            end
+            self.Minimized = true
+            if resizeGrip then resizeGrip.Visible = false end
+            if library._popovers then library._popovers:Close(true) end
+            -- Keep body visible during shrink so ClipsDescendants clips smoothly in sync
+            local tw = Utility.Tween(main, 0.24, { Size = UDim2.fromOffset(main.AbsoluteSize.X, 50) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            if tw then
+                tw.Completed:Connect(function()
+                    if self._minToken == myToken and self.Minimized then
+                        body.Visible = false
+                    end
+                end)
+            end
         else
+            self.Minimized = false
             body.Visible = true
-            Utility.Tween(main, 0.22, { Size = UDim2.fromOffset(main.AbsoluteSize.X, self._savedHeight) })
+            if resizeGrip then resizeGrip.Visible = true end
+            local restoreH = math.max(tonumber(self._savedHeight) or clampedH, 360)
+            Utility.Tween(main, 0.26, { Size = UDim2.fromOffset(main.AbsoluteSize.X, restoreH) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         end
     end
 

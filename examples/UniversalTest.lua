@@ -102,15 +102,18 @@ TelemetryBox:AddExiumAccountCard({
     TotalSeconds = 86400,
     DemoSeconds = 85320, -- Used only if no saved ExiumHub/key.txt is found
 })
-TelemetryBox:AddDiscordButton({
-    Title = "Join ExiumHub Discord",
-    Subtitle = "discord.gg/EPd3t39G4m • Support & Updates",
-    Invite = "https://discord.gg/EPd3t39G4m",
-})
 local fpsStat = TelemetryBox:AddStatCard({ Title = "Client Framerate", Value = "60 FPS", Badge = "SMOOTH", BadgeColor = "Success" })
 local pingStat = TelemetryBox:AddStatCard({ Title = "Network Ping", Value = "0 ms", Badge = "ONLINE", BadgeColor = "Info" })
 local uptimeStat = TelemetryBox:AddStatCard({ Title = "Session Uptime", Value = "00:00", Badge = "LIVE", BadgeColor = "Accent" })
 local fpsBar = TelemetryBox:AddProgressBar("FPS Stability", { Value = 60, Max = 60 })
+
+local CommunityBox = DashboardTab:AddRightGroupbox("Community", "discord")
+CommunityBox:AddDiscordCard({
+    Title = "ExiumHub Discord",
+    Subtitle = "discord.gg/EPd3t39G4m • Support & Updates",
+    Invite = "https://discord.gg/EPd3t39G4m",
+    Height = 166,
+})
 
 local QuickBox = DashboardTab:AddRightGroupbox("Quick UI Showcase", "sparkles")
 QuickBox:AddSegmented("QuickThemeSeg", {
@@ -134,6 +137,23 @@ QuickBox:AddSegmented("QuickThemeSeg", {
         })
     end,
 })
+
+QuickBox:AddButton("Preview Key System Panel", function()
+    Library:CreateKeySystem({
+        Title = "ExiumHub",
+        Subtitle = "Live Backend Key Verification",
+        AutoVerify = false,
+        WaitForKey = false,
+        OnSuccess = function(auth)
+            Library:Notify({
+                Title = "Key Verified",
+                Description = "Authenticated via ExiumHub API!",
+                Type = "Success",
+                Time = 4,
+            })
+        end,
+    })
+end)
 
 QuickBox:AddDivider("Dialogs & Notifications")
 

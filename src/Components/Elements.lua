@@ -2521,14 +2521,142 @@ function Elements.Attach(target, containerFrame, ctx)
         return { Holder = wrapper }
     end
 
-    -- 21. ADD DISCORD INVITE BUTTON (Blurple Branded Card + 1-Click Copy + Toast)
+    -- 21. ADD DISCORD INVITE BUTTON / SQUARE CARD (Real Discord PNG + 1-Click Copy + Toast)
     function target:AddDiscordButton(cfg)
         cfg = cfg or {}
         local invite = tostring(cfg.Invite or "https://discord.gg/EPd3t39G4m")
-        local title = tostring(cfg.Title or "Join ExiumHub Discord")
+        local title = tostring(cfg.Title or "ExiumHub Discord")
         local subtitle = tostring(cfg.Subtitle or invite:gsub("https?://", ""))
+        local isCard = (cfg.Style == "Card" or cfg.Square == true)
         local blurple = Color3.fromRGB(88, 101, 242)
-        local blurpleDark = Color3.fromRGB(71, 82, 196)
+        local blurpleDark = Color3.fromRGB(64, 78, 212)
+
+        if isCard then
+            -- Sleek Square Showcase Card (centered real Discord Clyde PNG + Copy CTA)
+            local cardH = tonumber(cfg.Height) or 168
+            local btn = Utility.Create("TextButton", {
+                Name = "DiscordCard",
+                Size = UDim2.new(1, 0, 0, cardH),
+                BackgroundColor3 = blurple,
+                Text = "",
+                AutoButtonColor = false,
+                ClipsDescendants = true,
+                ZIndex = 10,
+                Parent = containerFrame,
+            })
+            Utility.Corner(btn, 10)
+            Utility.Gradient(btn, blurple, blurpleDark, 42)
+            local stroke = Utility.Stroke(btn, Color3.fromRGB(255, 255, 255), 1.2, 0.72)
+
+            -- Decorative subtle glow circle behind logo
+            local glowRing = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(62, 62),
+                Position = UDim2.new(0.5, 0, 0, 18),
+                AnchorPoint = Vector2.new(0.5, 0),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.84,
+                ZIndex = 11,
+                Parent = btn,
+            })
+            Utility.Corner(glowRing, 16)
+            Utility.Stroke(glowRing, Color3.fromRGB(255, 255, 255), 1, 0.72)
+
+            local dIcon = Icons.Create(glowRing, cfg.Icon or "discord", 38, Color3.fromRGB(255, 255, 255), 12)
+            if dIcon then
+                dIcon.Position = UDim2.fromScale(0.5, 0.5)
+                dIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+            end
+
+            Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -20, 0, 18),
+                Position = UDim2.new(0, 10, 0, 88),
+                BackgroundTransparency = 1,
+                Text = title,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Font = Themes.FontBold,
+                TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                ZIndex = 11,
+                Parent = btn,
+            })
+
+            Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -20, 0, 14),
+                Position = UDim2.new(0, 10, 0, 107),
+                BackgroundTransparency = 1,
+                Text = subtitle,
+                TextColor3 = Color3.fromRGB(224, 231, 255),
+                Font = Themes.Font,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 11,
+                Parent = btn,
+            })
+
+            local ctaPill = Utility.Create("Frame", {
+                Size = UDim2.new(1, -28, 0, 28),
+                Position = UDim2.new(0.5, 0, 1, -12),
+                AnchorPoint = Vector2.new(0.5, 1),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.84,
+                ZIndex = 11,
+                Parent = btn,
+            })
+            Utility.Corner(ctaPill, 7)
+
+            local ctaInner = Utility.Create("Frame", {
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Position = UDim2.fromScale(0.5, 0.5),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundTransparency = 1,
+                ZIndex = 12,
+                Parent = ctaPill,
+            })
+            Utility.ListLayout(ctaInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+            Icons.Create(ctaInner, "copy", 12, Color3.fromRGB(255, 255, 255), 13)
+            local copyLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundTransparency = 1,
+                Text = "Copy Discord Invite",
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Font = Themes.FontBold,
+                TextSize = 11,
+                ZIndex = 13,
+                Parent = ctaInner,
+            })
+
+            btn.MouseEnter:Connect(function()
+                Utility.Tween(stroke, 0.16, { Transparency = 0.25 })
+                Utility.Tween(ctaPill, 0.16, { BackgroundTransparency = 0.72 })
+                Utility.Tween(glowRing, 0.18, { Size = UDim2.fromOffset(66, 66) })
+            end)
+            btn.MouseLeave:Connect(function()
+                Utility.Tween(stroke, 0.16, { Transparency = 0.72 })
+                Utility.Tween(ctaPill, 0.16, { BackgroundTransparency = 0.84 })
+                Utility.Tween(glowRing, 0.18, { Size = UDim2.fromOffset(62, 62) })
+            end)
+            btn.MouseButton1Click:Connect(function()
+                Utility.PlaySound("Click")
+                Services.CopyToClipboard(invite)
+                copyLbl.Text = "Invite Copied!"
+                lib:Notify({
+                    Title = "Discord Invite Copied",
+                    Description = "Copied <b>" .. invite .. "</b> to your clipboard!",
+                    Type = "Success",
+                    Icon = "discord",
+                    Time = 3.5,
+                })
+                task.delay(1.8, function()
+                    if copyLbl and copyLbl.Parent then copyLbl.Text = "Copy Discord Invite" end
+                end)
+            end)
+
+            registerSearchable(ctx, btn, title .. " discord")
+            return { Holder = btn }
+        end
 
         local btn = Utility.Create("TextButton", {
             Name = "DiscordButton",
@@ -2553,7 +2681,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = btn,
         })
         Utility.Corner(iconBadge, 7)
-        local dIcon = Icons.Create(iconBadge, cfg.Icon or "discord", 15, Color3.fromRGB(255, 255, 255), 12)
+        local dIcon = Icons.Create(iconBadge, cfg.Icon or "discord", 17, Color3.fromRGB(255, 255, 255), 12)
         if dIcon then
             dIcon.Position = UDim2.fromScale(0.5, 0.5)
             dIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -2641,6 +2769,12 @@ function Elements.Attach(target, containerFrame, ctx)
 
         registerSearchable(ctx, btn, title .. " discord")
         return { Holder = btn }
+    end
+
+    function target:AddDiscordCard(cfg)
+        cfg = cfg or {}
+        cfg.Style = "Card"
+        return self:AddDiscordButton(cfg)
     end
 
     -- 22. ADD EXIUM ACCOUNT & KEY COUNTDOWN CARD (One-Time Fetch + Local Countdown)
@@ -2841,10 +2975,15 @@ function Elements.Attach(target, containerFrame, ctx)
             return self
         end
 
-        -- ONE-TIME initial data fetch (zero repeated API calls afterwards)
+        -- ONE-TIME initial data fetch (reuses KeySystem session auth if already validated; zero repeated API calls)
         task.spawn(function()
-            local preRem = cfg.RemainingSeconds or (getgenv and getgenv().ExiumRemainingSeconds)
-            local preUser = cfg.SiteUsername or (getgenv and getgenv().ExiumUsername)
+            local sess = lib._sessionAuth
+            local preRem = cfg.RemainingSeconds
+                or (sess and sess.RemainingSeconds)
+                or (getgenv and getgenv().ExiumRemainingSeconds)
+            local preUser = cfg.SiteUsername
+                or (sess and sess.SiteUsername)
+                or (getgenv and getgenv().ExiumUsername)
 
             if preRem ~= nil then
                 accountObj:SetAccountInfo(preUser, preRem, totalDuration)
@@ -2872,14 +3011,21 @@ function Elements.Attach(target, containerFrame, ctx)
                     local ok, data = httpRequestJson("POST", validateUrl, {
                         key = savedKey,
                         hwid = hwid,
+                        ts = os.time(),
+                        nonce = HttpService:GenerateGUID(false),
                     })
                     if ok and type(data) == "table" and data.valid == true then
                         local uname = data.username or data.nickname or data.siteUsername or preUser
-                        if data.remainingSeconds ~= nil then
-                            accountObj:SetAccountInfo(uname, tonumber(data.remainingSeconds), totalDuration)
-                        else
-                            accountObj:SetAccountInfo(uname, "lifetime")
-                        end
+                        local rem = (data.remainingSeconds ~= nil) and tonumber(data.remainingSeconds) or "lifetime"
+                        lib._sessionAuth = {
+                            Key = savedKey,
+                            SiteUsername = uname,
+                            RemainingSeconds = rem,
+                            ExpiresAt = data.expiresAt,
+                            ScriptToken = data.scriptToken,
+                            ValidatedAt = os.clock(),
+                        }
+                        accountObj:SetAccountInfo(uname, rem, totalDuration)
                     elseif cfg.DemoSeconds then
                         accountObj:SetAccountInfo(preUser, cfg.DemoSeconds, totalDuration)
                     else

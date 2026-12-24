@@ -16,6 +16,7 @@ $Modules = @(
     @{ Id = "Systems/Dialog";       Path = "Systems\Dialog.lua" },
     @{ Id = "Systems/Overlays";     Path = "Systems\Overlays.lua" },
     @{ Id = "Systems/Popovers";     Path = "Systems\Popovers.lua" },
+    @{ Id = "Systems/KeySystem";    Path = "Systems\KeySystem.lua" },
     @{ Id = "Components/Elements";  Path = "Components\Elements.lua" },
     @{ Id = "Components/Containers";Path = "Components\Containers.lua" },
     @{ Id = "Init";                 Path = "Init.lua" }

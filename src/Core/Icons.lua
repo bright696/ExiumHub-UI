@@ -2,8 +2,58 @@
 -- 820+ Verified Lucide Roblox PNG Icon Asset IDs (zero missing glyph boxes)
 
 local Utility = __exium_require("Core/Utility")
+local Services = __exium_require("Core/Services")
 
 local Icons = {}
+
+-- Remote PNG assets cached locally via getcustomasset (immune to Roblox decal moderation!)
+Icons.RemotePNGs = {
+    ["discord"] = {
+        File = "ExiumHub/assets/discord.png",
+        Url = "https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/assets/discord.png",
+    },
+}
+Icons._customAssetCache = {}
+
+function Icons.GetCustomAsset(key, onReady)
+    local lower = string.lower(tostring(key or ""))
+    if Icons._customAssetCache[lower] then
+        if onReady then onReady(Icons._customAssetCache[lower]) end
+        return Icons._customAssetCache[lower]
+    end
+    local entry = Icons.RemotePNGs[lower]
+    if not entry then return nil end
+
+    local getAssetFn = (type(getcustomasset) == "function" and getcustomasset)
+        or (type(getsynasset) == "function" and getsynasset)
+    if not getAssetFn then return nil end
+
+    task.spawn(function()
+        Services.FS.EnsureFolder("ExiumHub/assets")
+        local hasFile = false
+        if type(isfile) == "function" then
+            local okEx, ex = pcall(isfile, entry.File)
+            hasFile = (okEx and ex == true)
+        end
+        if not hasFile and type(writefile) == "function" then
+            local okGet, bytes = pcall(function()
+                return game:HttpGet(entry.Url)
+            end)
+            if okGet and type(bytes) == "string" and #bytes > 100 then
+                pcall(writefile, entry.File, bytes)
+                hasFile = true
+            end
+        end
+        if hasFile then
+            local okAsset, uri = pcall(getAssetFn, entry.File)
+            if okAsset and type(uri) == "string" and uri ~= "" then
+                Icons._customAssetCache[lower] = uri
+                if onReady then onReady(uri) end
+            end
+        end
+    end)
+    return nil
+end
 
 Icons.Assets = {
     ["accessibility"] = "rbxassetid://10709751939",
@@ -878,7 +928,7 @@ function Icons.Create(parent, iconInput, size, color, zIndex)
     if not kind then return nil end
     size = size or 16
     color = color or Color3.fromRGB(241, 245, 249)
-    return Utility.Create("ImageLabel", {
+    local img = Utility.Create("ImageLabel", {
         Name = "Icon",
         Size = UDim2.fromOffset(size, size),
         BackgroundTransparency = 1,
@@ -888,6 +938,20 @@ function Icons.Create(parent, iconInput, size, color, zIndex)
         ZIndex = zIndex or 2,
         Parent = parent,
     })
+    if type(iconInput) == "string" then
+        local lower = string.lower(iconInput)
+        if Icons.RemotePNGs[lower] then
+            local cached = Icons.GetCustomAsset(lower, function(uri)
+                if img and img.Parent then
+                    img.Image = uri
+                end
+            end)
+            if cached then
+                img.Image = cached
+            end
+        end
+    end
+    return img
 end
 
 return Icons

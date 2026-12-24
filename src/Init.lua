@@ -10,6 +10,7 @@ local Tooltip = __exium_require("Systems/Tooltip")
 local Dialog = __exium_require("Systems/Dialog")
 local Overlays = __exium_require("Systems/Overlays")
 local Popovers = __exium_require("Systems/Popovers")
+local KeySystem = __exium_require("Systems/KeySystem")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
@@ -90,6 +91,10 @@ end
 -- ============================================================================
 -- PUBLIC API
 -- ============================================================================
+function Library:CreateKeySystem(cfg)
+    return KeySystem.Create(self, cfg)
+end
+
 function Library:CreateWindow(opts)
     return Containers.CreateWindow(self, opts)
 end
