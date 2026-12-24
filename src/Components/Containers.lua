@@ -342,7 +342,7 @@ function Containers.CreateWindow(library, opts)
         end
     end
 
-    -- Main Window Frame
+    -- Main Window Frame (True 14px rounded corners)
     local main = Utility.Create("Frame", {
         Name = "ExiumWindow",
         Size = UDim2.fromOffset(clampedW, clampedH),
@@ -356,7 +356,7 @@ function Containers.CreateWindow(library, opts)
         BackgroundColor3 = "Background",
         BackgroundTransparency = function(cur) return cur.WindowTransparency or 0 end,
     })
-    Utility.Corner(main, 12)
+    Utility.Corner(main, 14)
 
     local mainStroke = Utility.Stroke(main, Themes.GetColor("Border"), 1, 0.25)
     Themes.Register(mainStroke, { Color = "Border" })
@@ -364,22 +364,29 @@ function Containers.CreateWindow(library, opts)
     -- Liquid Glass Double-Bevel Optics (Auto-activates in Liquid Glass theme!)
     local function syncGlassOptics(cur)
         local isGlass = (cur.Glass == true)
-        Utility.ApplyLiquidOptics(main, 12, isGlass)
+        Utility.ApplyLiquidOptics(main, 14, isGlass)
         mainStroke.Enabled = not isGlass
     end
     Themes.RegisterCallback(syncGlassOptics)
 
-    -- Subtle Top Brand Glow Line (Indigo -> Blue)
+    -- Subtle Top Brand Glow Line (Inset cleanly inside 14px rounded corners)
     local topGlow = Utility.Create("Frame", {
         Name = "TopAccentGlow",
-        Size = UDim2.new(1, 0, 0, 2),
-        Position = UDim2.new(0, 0, 0, 0),
+        Size = UDim2.new(1, -28, 0, 2),
+        Position = UDim2.new(0, 14, 0, 0),
         BorderSizePixel = 0,
         ZIndex = 10,
         Parent = main,
     })
     Themes.Register(topGlow, { BackgroundColor3 = "Accent" })
+    Utility.Corner(topGlow, 2)
     local topGrad = Utility.Gradient(topGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+    topGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.10, 0),
+        NumberSequenceKeypoint.new(0.90, 0),
+        NumberSequenceKeypoint.new(1, 1),
+    })
     Themes.RegisterCallback(function(cur)
         if topGrad and topGrad.Parent then
             topGrad.Color = ColorSequence.new({
@@ -408,18 +415,33 @@ function Containers.CreateWindow(library, opts)
     end
 
     -- ========================================================================
-    -- HEADER BAR (48px)
+    -- HEADER BAR (50px, top corners rounded 14px to match main window!)
     -- ========================================================================
     local header = Utility.Create("Frame", {
         Name = "Header",
-        Size = UDim2.new(1, 0, 0, 48),
-        Position = UDim2.new(0, 0, 0, 2),
+        Size = UDim2.new(1, 0, 0, 50),
+        Position = UDim2.new(0, 0, 0, 0),
         ZIndex = 5,
         Parent = main,
     })
     Themes.Register(header, {
         BackgroundColor3 = "Surface",
         BackgroundTransparency = function(cur) return cur.Glass and 0.32 or 0 end,
+    })
+    Utility.Corner(header, 14)
+
+    -- Flat bottom mask so header meets body cleanly while top corners stay rounded (hidden when minimized)
+    local headerBottomMask = Utility.Create("Frame", {
+        Name = "HeaderBottomMask",
+        Size = UDim2.new(1, 0, 0, 14),
+        Position = UDim2.new(0, 0, 1, -14),
+        BorderSizePixel = 0,
+        ZIndex = 4,
+        Parent = header,
+    })
+    Themes.Register(headerBottomMask, {
+        BackgroundColor3 = "Surface",
+        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
     })
 
     local headerBorder = Utility.Create("Frame", {
@@ -617,6 +639,33 @@ function Containers.CreateWindow(library, opts)
     Themes.Register(sidebar, {
         BackgroundColor3 = "Surface",
         BackgroundTransparency = function(cur) return cur.Glass and 0.35 or 0 end,
+    })
+    Utility.Corner(sidebar, 14)
+
+    -- Flat masks on top & bottom-right of sidebar so ONLY bottom-left corner matches main's 14px curve
+    local sideTopMask = Utility.Create("Frame", {
+        Name = "SideTopMask",
+        Size = UDim2.new(1, 0, 0, 14),
+        Position = UDim2.new(0, 0, 0, 0),
+        BorderSizePixel = 0,
+        ZIndex = 3,
+        Parent = sidebar,
+    })
+    local sideRightMask = Utility.Create("Frame", {
+        Name = "SideRightMask",
+        Size = UDim2.new(0, 14, 0, 14),
+        Position = UDim2.new(1, -14, 1, -14),
+        BorderSizePixel = 0,
+        ZIndex = 3,
+        Parent = sidebar,
+    })
+    Themes.Register(sideTopMask, {
+        BackgroundColor3 = "Surface",
+        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
+    })
+    Themes.Register(sideRightMask, {
+        BackgroundColor3 = "Surface",
+        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
     })
 
     local sideBorder = Utility.Create("Frame", {
@@ -1071,6 +1120,8 @@ function Containers.CreateWindow(library, opts)
                 self._savedHeight = main.AbsoluteSize.Y
             end
             self.Minimized = true
+            headerBottomMask.Visible = false
+            headerBorder.Visible = false
             if resizeGrip then resizeGrip.Visible = false end
             if library._popovers then library._popovers:Close(true) end
             -- Keep body visible during shrink so ClipsDescendants clips smoothly in sync
@@ -1084,6 +1135,8 @@ function Containers.CreateWindow(library, opts)
             end
         else
             self.Minimized = false
+            headerBottomMask.Visible = true
+            headerBorder.Visible = true
             body.Visible = true
             if resizeGrip then resizeGrip.Visible = true end
             local restoreH = math.max(tonumber(self._savedHeight) or clampedH, 360)
@@ -1100,6 +1153,310 @@ function Containers.CreateWindow(library, opts)
         return self
     end
     function window:Dialog(cfg) return library:Dialog(cfg) end
+
+    -- Centered Account Registration Incentive Pop-up (appears inside the UI Window for guest users!)
+    function window:ShowAccountPromo(pCfg)
+        pCfg = pCfg or {}
+        if main:FindFirstChild("ExiumAccountPromoOverlay") then return end
+
+        local signupUrl = tostring(pCfg.Url or "https://exium-hub.vercel.app/auth")
+
+        local overlay = Utility.Create("TextButton", {
+            Name = "ExiumAccountPromoOverlay",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 90,
+            Parent = main,
+        })
+        Utility.Corner(overlay, 14)
+
+        local promoCard = Utility.Create("Frame", {
+            Name = "PromoCard",
+            Size = UDim2.fromOffset(396, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            ClipsDescendants = true,
+            ZIndex = 92,
+            Parent = overlay,
+        })
+        Themes.Register(promoCard, { BackgroundColor3 = "SurfaceElevated" })
+        Utility.Corner(promoCard, 12)
+        local pStroke = Utility.Stroke(promoCard, Themes.GetColor("Accent"), 1.2, 0.28)
+        Themes.Register(pStroke, { Color = "Accent" })
+        local pScale = Utility.Create("UIScale", { Scale = 0.90, Parent = promoCard })
+
+        -- Inset top gradient accent line
+        local pGlow = Utility.Create("Frame", {
+            Size = UDim2.new(1, -24, 0, 2),
+            Position = UDim2.new(0, 12, 0, 0),
+            BorderSizePixel = 0,
+            ZIndex = 94,
+            Parent = promoCard,
+        })
+        Themes.Register(pGlow, { BackgroundColor3 = "Accent" })
+        Utility.Corner(pGlow, 2)
+        local pGlowGrad = Utility.Gradient(pGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+        pGlowGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.12, 0),
+            NumberSequenceKeypoint.new(0.88, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+
+        local inner = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 93,
+            Parent = promoCard,
+        })
+        Utility.Padding(inner, 18, 18, 16, 18)
+        Utility.ListLayout(inner, 11)
+
+        -- Header row with Gift icon badge + Title + Close button
+        local pHeader = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 38),
+            BackgroundTransparency = 1,
+            ZIndex = 94,
+            Parent = inner,
+        })
+
+        local giftBadge = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(36, 36),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            ZIndex = 94,
+            Parent = pHeader,
+        })
+        Themes.Register(giftBadge, { BackgroundColor3 = "Accent" })
+        Utility.Corner(giftBadge, 9)
+        Utility.Gradient(giftBadge, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 45)
+        local gIcon = Icons.Create(giftBadge, "gift", 18, Color3.fromRGB(255, 255, 255), 95)
+        if gIcon then
+            gIcon.Position = UDim2.fromScale(0.5, 0.5)
+            gIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        local pTitle = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -74, 0, 18),
+            Position = UDim2.new(0, 46, 0, 1),
+            BackgroundTransparency = 1,
+            Text = tostring(pCfg.Title or "Create an ExiumHub Account!"),
+            Font = Themes.FontBold,
+            TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 94,
+            Parent = pHeader,
+        })
+        Themes.Register(pTitle, { TextColor3 = "Text" })
+
+        local pSub = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -74, 0, 14),
+            Position = UDim2.new(0, 46, 0, 21),
+            BackgroundTransparency = 1,
+            Text = tostring(pCfg.Subtitle or "Sign up free on exium-hub.vercel.app & unlock prizes"),
+            Font = Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 94,
+            Parent = pHeader,
+        })
+        Themes.Register(pSub, { TextColor3 = "TextMuted" })
+
+        local closeX = Utility.Create("TextButton", {
+            Size = UDim2.fromOffset(24, 24),
+            Position = UDim2.new(1, 0, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 0.65,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 95,
+            Parent = pHeader,
+        })
+        Themes.Register(closeX, { BackgroundColor3 = "SurfaceHover" })
+        Utility.Corner(closeX, 6)
+        local cxIc = Icons.Create(closeX, "x", 12, Themes.GetColor("TextMuted"), 96)
+        if cxIc then
+            cxIc.Position = UDim2.fromScale(0.5, 0.5)
+            cxIc.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        -- Real ExiumHub Website Perks List
+        local perksList = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 94,
+            Parent = inner,
+        })
+        Utility.ListLayout(perksList, 6)
+
+        local perks = pCfg.Perks or {
+            { Icon = "flame", Color = "Warning", Title = "7-Day Check-In Streak", Desc = "Claim +2h up to +24h FREE bonus key time every day." },
+            { Icon = "trophy", Color = "Accent", Title = "Weekly Leaderboard Prizes", Desc = "Top 25 players win up to +48h (2 days) free access weekly." },
+            { Icon = "users", Color = "Success", Title = "Referral Rewards (+6h)", Desc = "Invite friends with your code and earn +6h free per friend." },
+            { Icon = "shield", Color = "Info", Title = "Dashboard & HWID Control", Desc = "Custom site nickname, self-service HWID reset & support tickets." },
+        }
+
+        for _, perk in ipairs(perks) do
+            local perkRow = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 40),
+                ZIndex = 94,
+                Parent = perksList,
+            })
+            Themes.Register(perkRow, { BackgroundColor3 = "InputBackground" })
+            Utility.Corner(perkRow, 8)
+            Utility.Stroke(perkRow, Themes.GetColor("Border"), 1, 0.45)
+
+            local pCol = Themes.GetColor(perk.Color or "Accent")
+            local pIcBox = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(26, 26),
+                Position = UDim2.new(0, 8, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = pCol,
+                BackgroundTransparency = 0.84,
+                ZIndex = 95,
+                Parent = perkRow,
+            })
+            Utility.Corner(pIcBox, 7)
+            local pIc = Icons.Create(pIcBox, perk.Icon, 13, pCol, 96)
+            if pIc then
+                pIc.Position = UDim2.fromScale(0.5, 0.5)
+                pIc.AnchorPoint = Vector2.new(0.5, 0.5)
+            end
+
+            local pt = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -48, 0, 15),
+                Position = UDim2.new(0, 42, 0, 5),
+                BackgroundTransparency = 1,
+                Text = perk.Title,
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 95,
+                Parent = perkRow,
+            })
+            Themes.Register(pt, { TextColor3 = "Text" })
+
+            local pd = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -48, 0, 14),
+                Position = UDim2.new(0, 42, 0, 21),
+                BackgroundTransparency = 1,
+                Text = perk.Desc,
+                Font = Themes.Font,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 95,
+                Parent = perkRow,
+            })
+            Themes.Register(pd, { TextColor3 = "TextMuted" })
+        end
+
+        -- Action Buttons Row
+        local actions = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundTransparency = 1,
+            ZIndex = 94,
+            Parent = inner,
+        })
+
+        local laterBtn = Utility.Create("TextButton", {
+            Size = UDim2.new(0.42, -4, 1, 0),
+            Position = UDim2.new(0, 0, 0, 0),
+            Text = "Maybe Later",
+            Font = Themes.FontBold,
+            TextSize = 11,
+            AutoButtonColor = false,
+            ZIndex = 95,
+            Parent = actions,
+        })
+        Themes.Register(laterBtn, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+        Utility.Corner(laterBtn, 8)
+
+        local signupBtn = Utility.Create("TextButton", {
+            Size = UDim2.new(0.58, -4, 1, 0),
+            Position = UDim2.new(0.42, 4, 0, 0),
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 95,
+            Parent = actions,
+        })
+        Themes.Register(signupBtn, { BackgroundColor3 = "Accent" })
+        Utility.Corner(signupBtn, 8)
+        Utility.Gradient(signupBtn, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 25)
+        local sbInner = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            ZIndex = 96,
+            Parent = signupBtn,
+        })
+        Utility.ListLayout(sbInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+        Icons.Create(sbInner, "external-link", 12, Color3.fromRGB(255, 255, 255), 97)
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1,
+            Text = "Create Free Account",
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Font = Themes.FontBold,
+            TextSize = 11,
+            ZIndex = 97,
+            Parent = sbInner,
+        })
+
+        local closed = false
+        local function closePromo()
+            if closed then return end
+            closed = true
+            Utility.Tween(overlay, 0.18, { BackgroundTransparency = 1 })
+            Utility.Tween(pScale, 0.18, { Scale = 0.90 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            task.delay(0.19, function()
+                if overlay and overlay.Parent then overlay:Destroy() end
+            end)
+        end
+
+        closeX.MouseButton1Click:Connect(closePromo)
+        laterBtn.MouseButton1Click:Connect(closePromo)
+        overlay.MouseButton1Click:Connect(closePromo)
+        signupBtn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            Services.CopyToClipboard(signupUrl)
+            library:Notify({
+                Title = "Signup Link Copied!",
+                Description = "Open <b>" .. signupUrl .. "</b> in your browser to create your free account & claim daily streak prizes!",
+                Type = "Success",
+                Icon = "gift",
+                Time = 5,
+            })
+            closePromo()
+        end)
+
+        -- Animate In
+        Utility.Tween(overlay, 0.22, { BackgroundTransparency = 0.45 })
+        Utility.Tween(pScale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    end
+
+    -- Auto-show Account Promo Popup when user has NO linked ExiumHub website account
+    if opts.AccountPromo ~= false then
+        task.delay(0.65, function()
+            if not main or not main.Parent or library.Unloaded then return end
+            local hasSiteUser = (opts.SiteUsername ~= nil and tostring(opts.SiteUsername) ~= "")
+                or (library._sessionAuth and library._sessionAuth.SiteUsername ~= nil and tostring(library._sessionAuth.SiteUsername) ~= "")
+                or (getgenv and getgenv().ExiumUsername ~= nil and tostring(getgenv().ExiumUsername) ~= "")
+            if not hasSiteUser and window.Visible and not window.Minimized then
+                window:ShowAccountPromo(type(opts.AccountPromo) == "table" and opts.AccountPromo or nil)
+            end
+        end)
+    end
 
     -- Wire Chrome Buttons (Real PNG Icons)
     makeChromeBtn("command", 2, "Accent", "Command Palette (Ctrl+K)", function()

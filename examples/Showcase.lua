@@ -252,7 +252,7 @@ end)
 -- ============================================================================
 local MenuBox = SettingsTab:AddRightGroupbox("Menu Controls", "power")
 MenuBox:AddLabel("Menu Toggle Key"):AddKeyPicker("MenuKeybind", {
-    Default = "RightShift",
+    Default = "RightControl",
     NoUI = true,
     Text = "Menu Keybind",
 })

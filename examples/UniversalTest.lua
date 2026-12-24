@@ -562,7 +562,7 @@ _G.__ExiumUniversalTestCleanup = cleanupAll
 
 local MenuBox = SettingsTab:AddRightGroupbox("Menu Controls", "power")
 MenuBox:AddLabel("Menu Toggle Key"):AddKeyPicker("MenuKeybind", {
-    Default = "RightShift",
+    Default = "RightControl",
     NoUI = true,
     Text = "Menu Keybind",
 })
@@ -655,7 +655,7 @@ end))
 
 Library:Notify({
     Title = "ExiumHub Universal Test",
-    Description = "Ready! Press <b>RightShift</b> to toggle or <b>Ctrl+K</b> to search anything.",
+    Description = "Ready! Press <b>RCtrl</b> to toggle or <b>Ctrl+K</b> to search anything.",
     Type = "Success",
     Time = 5,
 })

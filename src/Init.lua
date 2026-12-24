@@ -70,10 +70,10 @@ Library._popovers = Popovers.new(screenGui, connMgr)
 Library._overlays = Overlays.new(screenGui, connMgr, Library)
 Library.KeybindFrame = Library._overlays.KeybindFrame
 
--- Fallback toggle hotkey (RightShift) when user hasn't assigned a custom ToggleKeybind
+-- Fallback toggle hotkey (RightControl) when user hasn't assigned a custom ToggleKeybind
 connMgr:Add(UserInputService.InputBegan:Connect(function(input, gp)
     if gp or Library.Unloaded then return end
-    if Library.ToggleKeybind == nil and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightShift then
+    if Library.ToggleKeybind == nil and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightControl then
         Library:Toggle()
     elseif typeof(Library.ToggleKeybind) == "EnumItem" and input.KeyCode == Library.ToggleKeybind then
         Library:Toggle()

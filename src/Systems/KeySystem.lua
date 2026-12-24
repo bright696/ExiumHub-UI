@@ -176,15 +176,23 @@ function KeySystem.Create(library, cfg)
         end
     end)
 
-    -- Top gradient hairline
+    -- Top gradient hairline (inset inside 14px rounded corners so it never overhangs)
     local topGlow = Utility.Create("Frame", {
-        Size = UDim2.new(1, 0, 0, 2),
+        Size = UDim2.new(1, -28, 0, 2),
+        Position = UDim2.new(0, 14, 0, 0),
         BorderSizePixel = 0,
         ZIndex = 175,
         Parent = card,
     })
     Themes.Register(topGlow, { BackgroundColor3 = "Accent" })
-    Utility.Gradient(topGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+    Utility.Corner(topGlow, 2)
+    local tgGrad = Utility.Gradient(topGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+    tgGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.12, 0),
+        NumberSequenceKeypoint.new(0.88, 0),
+        NumberSequenceKeypoint.new(1, 1),
+    })
 
     -- Draggable Header
     local header = Utility.Create("Frame", {
@@ -357,14 +365,11 @@ function KeySystem.Create(library, cfg)
     })
     Themes.Register(statusLbl, { TextColor3 = "TextMuted" })
 
-    -- Primary Verify Button
+    -- Primary Verify Button (child TextLabel keeps text crisp pure white above UIGradient)
     local verifyBtn = Utility.Create("TextButton", {
         Size = UDim2.new(1, 0, 0, 38),
         Position = UDim2.new(0, 0, 0, 108),
-        Text = "Verify Access Key",
-        TextColor3 = Color3.fromRGB(255, 255, 255),
-        Font = Themes.FontBold,
-        TextSize = 13,
+        Text = "",
         AutoButtonColor = false,
         ZIndex = 174,
         Parent = body,
@@ -372,6 +377,16 @@ function KeySystem.Create(library, cfg)
     Themes.Register(verifyBtn, { BackgroundColor3 = "Accent" })
     Utility.Corner(verifyBtn, 8)
     Utility.Gradient(verifyBtn, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 25)
+    local verifyBtnLbl = Utility.Create("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "Verify Access Key",
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Font = Themes.FontBold,
+        TextSize = 13,
+        ZIndex = 175,
+        Parent = verifyBtn,
+    })
 
     -- Secondary Bottom Row: Get Key + Join Discord (Real Discord PNG!)
     local getKeyBtn = Utility.Create("TextButton", {
@@ -488,7 +503,7 @@ function KeySystem.Create(library, cfg)
     local function attemptVerify(candidate)
         if busy or finished then return end
         busy = true
-        verifyBtn.Text = "Verifying..."
+        verifyBtnLbl.Text = "Verifying..."
         setStatus("Contacting ExiumHub server...", "Info")
 
         task.spawn(function()
@@ -503,7 +518,7 @@ function KeySystem.Create(library, cfg)
                     end)
                 end
                 setStatus(msg, "Success")
-                verifyBtn.Text = "Verified!"
+                verifyBtnLbl.Text = "Verified!"
                 library:Notify({
                     Title = title,
                     Description = msg,
@@ -515,7 +530,7 @@ function KeySystem.Create(library, cfg)
                 closeModal(true, authData)
             else
                 setStatus(msg, "Danger")
-                verifyBtn.Text = "Verify Access Key"
+                verifyBtnLbl.Text = "Verify Access Key"
                 busy = false
                 shakeCard()
             end
