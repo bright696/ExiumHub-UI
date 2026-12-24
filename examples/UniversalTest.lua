@@ -17,11 +17,12 @@ if type(_G.__ExiumUniversalTestCleanup) == "function" then
     pcall(_G.__ExiumUniversalTestCleanup)
 end
 
--- Load ExiumHub UI Library + Addons directly from GitHub
+-- Load ExiumHub UI Library + Addons directly from GitHub (cache-busted)
 local REPO = "https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/"
-local Library = loadstring(game:HttpGet(REPO .. "Library.lua"))()
-local ThemeManager = loadstring(game:HttpGet(REPO .. "addons/ThemeManager.lua"))()
-local SaveManager = loadstring(game:HttpGet(REPO .. "addons/SaveManager.lua"))()
+local CACHE_BUST = "?t=" .. tostring(os.time())
+local Library = loadstring(game:HttpGet(REPO .. "Library.lua" .. CACHE_BUST))()
+local ThemeManager = loadstring(game:HttpGet(REPO .. "addons/ThemeManager.lua" .. CACHE_BUST))()
+local SaveManager = loadstring(game:HttpGet(REPO .. "addons/SaveManager.lua" .. CACHE_BUST))()
 
 local Toggles = Library.Toggles
 local Options = Library.Options
