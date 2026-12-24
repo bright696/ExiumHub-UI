@@ -1,0 +1,1031 @@
+-- ExiumHub UI Library | Components/Containers.lua
+-- Window, Sidebar, Tabs, Left/Right/Full Groupboxes, Tabboxes, Live Search, Liquid Glass & Blur
+
+local Services = __exium_require("Core/Services")
+local Utility = __exium_require("Core/Utility")
+local Themes = __exium_require("Core/Themes")
+local Icons = __exium_require("Core/Icons")
+local Elements = __exium_require("Components/Elements")
+
+local Players = Services.Players
+local Lighting = Services.Lighting
+
+local Containers = {}
+
+-- ============================================================================
+-- GROUPBOX (Elevated Card with Icon, Collapsible Header, Automatic Layout)
+-- ============================================================================
+local function createGroupbox(parentColumn, name, iconInput, ctx)
+    local card = Utility.Create("Frame", {
+        Name = "Groupbox_" .. tostring(name),
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ClipsDescendants = false,
+        ZIndex = 6,
+        Parent = parentColumn,
+    })
+    Themes.Register(card, {
+        BackgroundColor3 = "SurfaceElevated",
+        BackgroundTransparency = function(cur) return cur.CardTransparency or 0 end,
+    })
+    Utility.Corner(card, 10)
+    local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.42)
+    Themes.Register(stroke, { Color = "Border" })
+
+    -- Header bar
+    local header = Utility.Create("TextButton", {
+        Name = "Header",
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 7,
+        Parent = card,
+    })
+
+    local titleX = 12
+    if iconInput then
+        local ic = Icons.Create(header, iconInput, 14, Themes.GetColor("Accent"), 8)
+        if ic then
+            ic.Position = UDim2.new(0, 12, 0.5, 0)
+            ic.AnchorPoint = Vector2.new(0, 0.5)
+            Themes.Register(ic, ic:IsA("ImageLabel") and { ImageColor3 = "Accent" } or { TextColor3 = "Accent" })
+            titleX = 32
+        end
+    end
+
+    local titleLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -(titleX + 28), 1, 0),
+        Position = UDim2.new(0, titleX, 0, 0),
+        BackgroundTransparency = 1,
+        Text = tostring(name or "Section"),
+        Font = Themes.FontBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 8,
+        Parent = header,
+    })
+    Themes.Register(titleLbl, { TextColor3 = "Text" })
+
+    local chevron = Utility.Create("TextLabel", {
+        Size = UDim2.fromOffset(18, 18),
+        Position = UDim2.new(1, -24, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundTransparency = 1,
+        Text = "▾",
+        Font = Themes.FontBold,
+        TextSize = 11,
+        ZIndex = 8,
+        Parent = header,
+    })
+    Themes.Register(chevron, { TextColor3 = "TextDim" })
+
+    local sep = Utility.Create("Frame", {
+        Size = UDim2.new(1, -20, 0, 1),
+        Position = UDim2.new(0, 10, 0, 34),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.55,
+        ZIndex = 7,
+        Parent = card,
+    })
+    Themes.Register(sep, { BackgroundColor3 = "Border" })
+
+    local content = Utility.Create("Frame", {
+        Name = "Content",
+        Size = UDim2.new(1, 0, 0, 0),
+        Position = UDim2.new(0, 0, 0, 35),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        ZIndex = 7,
+        Parent = card,
+    })
+    Utility.Padding(content, 8, 11, 11, 11)
+    Utility.ListLayout(content, 6)
+
+    local collapsed = false
+    header.MouseButton1Click:Connect(function()
+        collapsed = not collapsed
+        content.Visible = not collapsed
+        sep.Visible = not collapsed
+        Utility.Tween(chevron, 0.16, { Rotation = collapsed and -90 or 0 })
+    end)
+
+    local groupbox = {
+        Name = tostring(name or "Section"),
+        Holder = card,
+        Content = content,
+    }
+    local subCtx = {
+        Library = ctx.Library,
+        Window = ctx.Window,
+        Tab = ctx.Tab,
+        Groupbox = groupbox,
+    }
+    Elements.Attach(groupbox, content, subCtx)
+
+    function groupbox:SetCollapsed(b)
+        collapsed = (b == true)
+        content.Visible = not collapsed
+        sep.Visible = not collapsed
+        chevron.Rotation = collapsed and -90 or 0
+        return self
+    end
+
+    function groupbox:SetVisible(v)
+        card.Visible = (v == true)
+        return self
+    end
+
+    return groupbox
+end
+
+-- ============================================================================
+-- TABBOX (Nested Sub-Tabbed Card inside Left / Right Column)
+-- ============================================================================
+local function createTabbox(parentColumn, title, ctx)
+    local card = Utility.Create("Frame", {
+        Name = "Tabbox_" .. tostring(title or "Tabs"),
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ZIndex = 6,
+        Parent = parentColumn,
+    })
+    Themes.Register(card, {
+        BackgroundColor3 = "SurfaceElevated",
+        BackgroundTransparency = function(cur) return cur.CardTransparency or 0 end,
+    })
+    Utility.Corner(card, 10)
+    local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.42)
+    Themes.Register(stroke, { Color = "Border" })
+
+    local tabBar = Utility.Create("Frame", {
+        Name = "SubTabBar",
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundTransparency = 1,
+        ZIndex = 7,
+        Parent = card,
+    })
+    Utility.Padding(tabBar, 4, 6, 4, 6)
+    Utility.ListLayout(tabBar, 4, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+    local sep = Utility.Create("Frame", {
+        Size = UDim2.new(1, -20, 0, 1),
+        Position = UDim2.new(0, 10, 0, 34),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.55,
+        ZIndex = 7,
+        Parent = card,
+    })
+    Themes.Register(sep, { BackgroundColor3 = "Border" })
+
+    local bodyHolder = Utility.Create("Frame", {
+        Name = "SubTabBody",
+        Size = UDim2.new(1, 0, 0, 0),
+        Position = UDim2.new(0, 0, 0, 35),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        ZIndex = 7,
+        Parent = card,
+    })
+
+    local tabbox = {
+        Holder = card,
+        _tabs = {},
+        _active = nil,
+    }
+
+    local function selectSubTab(sub)
+        tabbox._active = sub
+        for _, t in ipairs(tabbox._tabs) do
+            local isSel = (t == sub)
+            t.Content.Visible = isSel
+            Utility.Tween(t.Button, 0.14, {
+                BackgroundTransparency = isSel and 0.82 or 1,
+            })
+            t.Button.BackgroundColor3 = Themes.GetColor("Accent")
+            t.Button.TextColor3 = isSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
+            t.Button.Font = isSel and Themes.FontBold or Themes.Font
+        end
+    end
+
+    function tabbox:AddTab(subName)
+        local btn = Utility.Create("TextButton", {
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1,
+            Text = tostring(subName or "Tab"),
+            Font = Themes.Font,
+            TextSize = 12,
+            AutoButtonColor = false,
+            ZIndex = 8,
+            Parent = tabBar,
+        })
+        Utility.Corner(btn, 6)
+        Utility.Padding(btn, 0, 10, 0, 10)
+
+        local content = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Visible = false,
+            ZIndex = 7,
+            Parent = bodyHolder,
+        })
+        Utility.Padding(content, 8, 11, 11, 11)
+        Utility.ListLayout(content, 6)
+
+        local sub = {
+            Name = tostring(subName or "Tab"),
+            Button = btn,
+            Content = content,
+        }
+        Elements.Attach(sub, content, {
+            Library = ctx.Library,
+            Window = ctx.Window,
+            Tab = ctx.Tab,
+            Groupbox = sub,
+        })
+
+        btn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            selectSubTab(sub)
+        end)
+
+        table.insert(self._tabs, sub)
+        if #self._tabs == 1 then
+            selectSubTab(sub)
+        end
+        return sub
+    end
+
+    return tabbox
+end
+
+-- ============================================================================
+-- WINDOW (ExiumHub Signature Chrome + Sidebar + Search + Profile + Resize)
+-- ============================================================================
+function Containers.CreateWindow(library, opts)
+    opts = opts or {}
+    local title = tostring(opts.Title or "ExiumHub")
+    local footer = tostring(opts.Footer or opts.Subtitle or "ExiumHub UI • Online")
+    local winSize = opts.Size or UDim2.fromOffset(720, 490)
+    if typeof(winSize) ~= "UDim2" then
+        winSize = UDim2.fromOffset(720, 490)
+    end
+    local sidebarWidth = tonumber(opts.SidebarWidth) or 178
+    local fadeTime = tonumber(opts.MenuFadeTime) or 0.22
+    local autoShow = (opts.AutoShow ~= false)
+    local center = (opts.Center ~= false)
+    local resizable = (opts.Resizable ~= false)
+    local showProfile = (opts.ShowProfile ~= false)
+    local showSearch = (opts.ShowSearch ~= false)
+    local acrylicBlur = (opts.AcrylicBlur == true)
+
+    if opts.NotifySide and library._notifications then
+        library._notifications:SetSide(opts.NotifySide)
+    end
+    if opts.GlassMode == true then
+        Themes.Apply("Exium Liquid Glass")
+    elseif type(opts.Theme) == "string" then
+        Themes.Apply(opts.Theme)
+    end
+
+    local vp = Utility.GetViewportSize()
+    local clampedW = math.min(winSize.X.Offset, math.max(vp.X - 32, 460))
+    local clampedH = math.min(winSize.Y.Offset, math.max(vp.Y - 40, 340))
+    local initPos = opts.Position
+    if typeof(initPos) ~= "UDim2" then
+        if center then
+            initPos = UDim2.fromOffset(math.floor((vp.X - clampedW) / 2), math.floor((vp.Y - clampedH) / 2))
+        else
+            initPos = UDim2.fromOffset(120, 80)
+        end
+    end
+
+    -- Main Window Frame
+    local main = Utility.Create("Frame", {
+        Name = "ExiumWindow",
+        Size = UDim2.fromOffset(clampedW, clampedH),
+        Position = initPos,
+        ClipsDescendants = true,
+        Visible = autoShow,
+        ZIndex = 2,
+        Parent = library._gui,
+    })
+    Themes.Register(main, {
+        BackgroundColor3 = "Background",
+        BackgroundTransparency = function(cur) return cur.WindowTransparency or 0 end,
+    })
+    Utility.Corner(main, 12)
+
+    local mainStroke = Utility.Stroke(main, Themes.GetColor("Border"), 1, 0.25)
+    Themes.Register(mainStroke, { Color = "Border" })
+
+    -- Liquid Glass Double-Bevel Optics (Auto-activates in Liquid Glass theme!)
+    local function syncGlassOptics(cur)
+        local isGlass = (cur.Glass == true)
+        Utility.ApplyLiquidOptics(main, 12, isGlass)
+        mainStroke.Enabled = not isGlass
+    end
+    Themes.RegisterCallback(syncGlassOptics)
+
+    -- Subtle Top Brand Glow Line (Indigo -> Blue)
+    local topGlow = Utility.Create("Frame", {
+        Name = "TopAccentGlow",
+        Size = UDim2.new(1, 0, 0, 2),
+        Position = UDim2.new(0, 0, 0, 0),
+        BorderSizePixel = 0,
+        ZIndex = 10,
+        Parent = main,
+    })
+    Themes.Register(topGlow, { BackgroundColor3 = "Accent" })
+    local topGrad = Utility.Gradient(topGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+    Themes.RegisterCallback(function(cur)
+        if topGrad and topGrad.Parent then
+            topGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, cur.Accent),
+                ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+            })
+        end
+    end)
+
+    -- Optional BlurEffect in Lighting when open
+    local blurEffect = nil
+    local function setBlur(on)
+        if not acrylicBlur then return end
+        if on then
+            if not blurEffect or not blurEffect.Parent then
+                blurEffect = Utility.Create("BlurEffect", {
+                    Name = "ExiumHubBlur",
+                    Size = 0,
+                    Parent = Lighting,
+                })
+            end
+            Utility.Tween(blurEffect, 0.25, { Size = 10 })
+        elseif blurEffect and blurEffect.Parent then
+            Utility.Tween(blurEffect, 0.2, { Size = 0 })
+        end
+    end
+
+    -- ========================================================================
+    -- HEADER BAR (48px)
+    -- ========================================================================
+    local header = Utility.Create("Frame", {
+        Name = "Header",
+        Size = UDim2.new(1, 0, 0, 48),
+        Position = UDim2.new(0, 0, 0, 2),
+        ZIndex = 5,
+        Parent = main,
+    })
+    Themes.Register(header, {
+        BackgroundColor3 = "Surface",
+        BackgroundTransparency = function(cur) return cur.Glass and 0.32 or 0 end,
+    })
+
+    local headerBorder = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 1, -1),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.5,
+        ZIndex = 6,
+        Parent = header,
+    })
+    Themes.Register(headerBorder, { BackgroundColor3 = "Border" })
+
+    -- Brand Icon Badge (ExiumHub Indigo->Blue Gradient Box)
+    local logoBox = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(0, 12, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        ZIndex = 6,
+        Parent = header,
+    })
+    Themes.Register(logoBox, { BackgroundColor3 = "Accent" })
+    Utility.Corner(logoBox, 8)
+    local logoGrad = Utility.Gradient(logoBox, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 45)
+    Themes.RegisterCallback(function(cur)
+        if logoGrad and logoGrad.Parent then
+            logoGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, cur.Accent),
+                ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+            })
+        end
+    end)
+
+    local logoIcon = Icons.Create(logoBox, opts.Icon or "terminal", 16, Color3.fromRGB(255, 255, 255), 7)
+    if logoIcon then
+        logoIcon.Position = UDim2.fromScale(0.5, 0.5)
+        logoIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+    end
+
+    local titleLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(0, 220, 0, 17),
+        Position = UDim2.new(0, 50, 0, 7),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Themes.FontBold,
+        TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 6,
+        Parent = header,
+    })
+    Themes.Register(titleLbl, { TextColor3 = "Text" })
+
+    -- Live pulse dot + footer subtitle
+    local statusDot = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(6, 6),
+        Position = UDim2.new(0, 51, 0, 29),
+        BackgroundColor3 = Themes.GetColor("Success"),
+        ZIndex = 6,
+        Parent = header,
+    })
+    Utility.Corner(statusDot, 3)
+
+    local footerLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(0, 220, 0, 14),
+        Position = UDim2.new(0, 62, 0, 25),
+        BackgroundTransparency = 1,
+        Text = footer,
+        Font = Themes.Font,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 6,
+        Parent = header,
+    })
+    Themes.Register(footerLbl, { TextColor3 = "TextMuted" })
+
+    -- Right Header Controls: Search Box + Cmd Palette Button + Minimize + Close
+    local controlsRight = Utility.Create("Frame", {
+        Size = UDim2.new(0, 320, 1, 0),
+        Position = UDim2.new(1, -10, 0, 0),
+        AnchorPoint = Vector2.new(1, 0),
+        BackgroundTransparency = 1,
+        ZIndex = 6,
+        Parent = header,
+    })
+    Utility.ListLayout(controlsRight, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+
+    local searchInput = nil
+    if showSearch then
+        local searchWrap = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(168, 28),
+            LayoutOrder = 1,
+            ZIndex = 6,
+            Parent = controlsRight,
+        })
+        Themes.Register(searchWrap, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(searchWrap, 7)
+        local sStroke = Utility.Stroke(searchWrap, Themes.GetColor("Border"), 1, 0.4)
+        Themes.Register(sStroke, { Color = "Border" })
+
+        local sIcon = Icons.Create(searchWrap, "search", 12, Themes.GetColor("TextDim"), 7)
+        if sIcon then
+            sIcon.Position = UDim2.new(0, 8, 0.5, 0)
+            sIcon.AnchorPoint = Vector2.new(0, 0.5)
+        end
+
+        searchInput = Utility.Create("TextBox", {
+            Size = UDim2.new(1, -30, 1, 0),
+            Position = UDim2.new(0, 24, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            PlaceholderText = "Search... (Ctrl+K)",
+            Font = Themes.Font,
+            TextSize = 11,
+            ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 7,
+            Parent = searchWrap,
+        })
+        Themes.Register(searchInput, { TextColor3 = "Text", PlaceholderColor3 = "TextDim" })
+        searchInput.Focused:Connect(function()
+            Utility.Tween(sStroke, 0.14, { Color = Themes.GetColor("Accent"), Transparency = 0.1 })
+        end)
+        searchInput.FocusLost:Connect(function()
+            Utility.Tween(sStroke, 0.14, { Color = Themes.GetColor("Border"), Transparency = 0.4 })
+        end)
+    end
+
+    local function makeChromeBtn(symbol, order, hoverColorToken, tooltipText, onClick)
+        local b = Utility.Create("TextButton", {
+            Size = UDim2.fromOffset(26, 26),
+            LayoutOrder = order,
+            BackgroundTransparency = 0.65,
+            Text = symbol,
+            Font = Themes.FontBold,
+            TextSize = 12,
+            AutoButtonColor = false,
+            ZIndex = 6,
+            Parent = controlsRight,
+        })
+        Themes.Register(b, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+        Utility.Corner(b, 6)
+        b.MouseEnter:Connect(function()
+            Utility.Tween(b, 0.12, {
+                BackgroundTransparency = 0.1,
+                BackgroundColor3 = Themes.GetColor(hoverColorToken or "SurfaceHover"),
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+            })
+        end)
+        b.MouseLeave:Connect(function()
+            Utility.Tween(b, 0.12, {
+                BackgroundTransparency = 0.65,
+                BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+                TextColor3 = Themes.GetColor("TextMuted"),
+            })
+        end)
+        b.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            onClick()
+        end)
+        if tooltipText and library._tooltip then
+            library._tooltip:Bind(b, tooltipText)
+        end
+        return b
+    end
+
+    -- ========================================================================
+    -- BODY AREA: LEFT SIDEBAR + RIGHT TAB PAGES
+    -- ========================================================================
+    local body = Utility.Create("Frame", {
+        Name = "Body",
+        Size = UDim2.new(1, 0, 1, -50),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundTransparency = 1,
+        ZIndex = 3,
+        Parent = main,
+    })
+
+    local sidebar = Utility.Create("Frame", {
+        Name = "Sidebar",
+        Size = UDim2.new(0, sidebarWidth, 1, 0),
+        ZIndex = 4,
+        Parent = body,
+    })
+    Themes.Register(sidebar, {
+        BackgroundColor3 = "Surface",
+        BackgroundTransparency = function(cur) return cur.Glass and 0.35 or 0 end,
+    })
+
+    local sideBorder = Utility.Create("Frame", {
+        Size = UDim2.new(0, 1, 1, 0),
+        Position = UDim2.new(1, -1, 0, 0),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.5,
+        ZIndex = 5,
+        Parent = sidebar,
+    })
+    Themes.Register(sideBorder, { BackgroundColor3 = "Border" })
+
+    local profileH = showProfile and 54 or 0
+    local tabList = Utility.Create("ScrollingFrame", {
+        Name = "TabList",
+        Size = UDim2.new(1, -1, 1, -profileH),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 2,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ZIndex = 5,
+        Parent = sidebar,
+    })
+    Themes.Register(tabList, { ScrollBarImageColor3 = "Accent" })
+    Utility.Padding(tabList, 10, 8, 10, 8)
+    Utility.ListLayout(tabList, 4)
+
+    -- Bottom User Profile Card in Sidebar
+    if showProfile then
+        local lp = Players.LocalPlayer
+        local prof = Utility.Create("Frame", {
+            Name = "UserProfile",
+            Size = UDim2.new(1, -1, 0, profileH),
+            Position = UDim2.new(0, 0, 1, -profileH),
+            BackgroundTransparency = 1,
+            ZIndex = 5,
+            Parent = sidebar,
+        })
+        local pSep = Utility.Create("Frame", {
+            Size = UDim2.new(1, -16, 0, 1),
+            Position = UDim2.new(0, 8, 0, 0),
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0.55,
+            ZIndex = 6,
+            Parent = prof,
+        })
+        Themes.Register(pSep, { BackgroundColor3 = "Border" })
+
+        local av = Utility.Create("ImageLabel", {
+            Size = UDim2.fromOffset(30, 30),
+            Position = UDim2.new(0, 10, 0.5, 1),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = Themes.GetColor("SurfaceElevated"),
+            Image = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=100&h=100") or "",
+            ZIndex = 6,
+            Parent = prof,
+        })
+        Utility.Corner(av, 15)
+        Utility.Stroke(av, Themes.GetColor("Accent"), 1.2, 0.4)
+
+        local disp = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -52, 0, 15),
+            Position = UDim2.new(0, 46, 0, 12),
+            BackgroundTransparency = 1,
+            Text = lp and lp.DisplayName or "User",
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 6,
+            Parent = prof,
+        })
+        Themes.Register(disp, { TextColor3 = "Text" })
+
+        local uname = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -52, 0, 13),
+            Position = UDim2.new(0, 46, 0, 27),
+            BackgroundTransparency = 1,
+            Text = lp and ("@" .. lp.Name) or "@guest",
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 6,
+            Parent = prof,
+        })
+        Themes.Register(uname, { TextColor3 = "TextDim" })
+    end
+
+    -- Right Content Area
+    local pagesHolder = Utility.Create("Frame", {
+        Name = "Pages",
+        Size = UDim2.new(1, -sidebarWidth, 1, 0),
+        Position = UDim2.new(0, sidebarWidth, 0, 0),
+        BackgroundTransparency = 1,
+        ClipsDescendants = true,
+        ZIndex = 4,
+        Parent = body,
+    })
+
+    -- Resize Grip Handle (Bottom-Right)
+    if resizable then
+        local grip = Utility.Create("TextButton", {
+            Name = "ResizeGrip",
+            Size = UDim2.fromOffset(18, 18),
+            Position = UDim2.new(1, -18, 1, -18),
+            BackgroundTransparency = 1,
+            Text = "◢",
+            Font = Themes.Font,
+            TextSize = 11,
+            ZIndex = 20,
+            Parent = main,
+        })
+        Themes.Register(grip, { TextColor3 = "TextDim" })
+        Utility.MakeResizable(grip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr)
+    end
+
+    Utility.MakeDraggable(header, main, library._connMgr)
+
+    -- Window Object
+    local window = {
+        Frame = main,
+        Visible = autoShow,
+        Minimized = false,
+        _tabs = {},
+        _activeTab = nil,
+        _searchItems = {},
+        _savedHeight = clampedH,
+        _blurEffect = blurEffect,
+    }
+
+    function window:_registerSearchItem(item)
+        table.insert(self._searchItems, item)
+    end
+
+    -- Live Search Filter across current & all tabs
+    if searchInput then
+        searchInput:GetPropertyChangedSignal("Text"):Connect(function()
+            local q = string.lower(searchInput.Text:gsub("^%s+", ""):gsub("%s+$", ""))
+            if q == "" then
+                for _, item in ipairs(window._searchItems) do
+                    if item.Holder and item.Holder.Parent then
+                        item.Holder.Visible = true
+                    end
+                end
+                return
+            end
+            local firstMatchTab = nil
+            for _, item in ipairs(window._searchItems) do
+                if item.Holder and item.Holder.Parent then
+                    local matched = string.find(item.Text, q, 1, true) ~= nil
+                    item.Holder.Visible = matched
+                    if matched and not firstMatchTab and item.Tab then
+                        firstMatchTab = item.Tab
+                    end
+                end
+            end
+            if firstMatchTab and firstMatchTab ~= window._activeTab then
+                window:SelectTab(firstMatchTab)
+            end
+        end)
+    end
+
+    function window:SelectTab(tab)
+        if not tab then return end
+        self._activeTab = tab
+        for _, t in ipairs(self._tabs) do
+            local isSel = (t == tab)
+            t.Page.Visible = isSel
+            Utility.Tween(t.Button, 0.16, {
+                BackgroundTransparency = isSel and 0.84 or 1,
+            })
+            t.Button.BackgroundColor3 = Themes.GetColor("Accent")
+            t.Indicator.Visible = isSel
+            t.Label.TextColor3 = isSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
+            t.Label.Font = isSel and Themes.FontBold or Themes.Font
+            if t.Icon then
+                local col = isSel and Themes.GetColor("Accent") or Themes.GetColor("TextMuted")
+                if t.Icon:IsA("ImageLabel") then
+                    t.Icon.ImageColor3 = col
+                else
+                    t.Icon.TextColor3 = col
+                end
+            end
+        end
+    end
+
+    Themes.RegisterCallback(function()
+        if main and main.Parent and window._activeTab then
+            window:SelectTab(window._activeTab)
+        end
+    end)
+
+    -- Sidebar Section Header (e.g. Window:AddTabSection("COMBAT"))
+    function window:AddTabSection(secTitle)
+        local lbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 22),
+            BackgroundTransparency = 1,
+            Text = "  " .. string.upper(tostring(secTitle or "SECTION")),
+            Font = Themes.FontBold,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 6,
+            Parent = tabList,
+        })
+        Themes.Register(lbl, { TextColor3 = "TextDim" })
+        return lbl
+    end
+
+    -- AddTab(name, icon?)
+    function window:AddTab(tabName, iconInput)
+        local name = tostring(tabName or "Tab")
+
+        local tabBtn = Utility.Create("TextButton", {
+            Name = "TabBtn_" .. name,
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 6,
+            Parent = tabList,
+        })
+        Utility.Corner(tabBtn, 8)
+
+        local indicator = Utility.Create("Frame", {
+            Size = UDim2.new(0, 3, 0, 18),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            Visible = false,
+            ZIndex = 7,
+            Parent = tabBtn,
+        })
+        Themes.Register(indicator, { BackgroundColor3 = "Accent" })
+        Utility.Corner(indicator, 2)
+
+        local textX = 12
+        local iconInst = nil
+        if iconInput then
+            iconInst = Icons.Create(tabBtn, iconInput, 15, Themes.GetColor("TextMuted"), 7)
+            if iconInst then
+                iconInst.Position = UDim2.new(0, 11, 0.5, 0)
+                iconInst.AnchorPoint = Vector2.new(0, 0.5)
+                textX = 33
+            end
+        end
+
+        local btnLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -(textX + 8), 1, 0),
+            Position = UDim2.new(0, textX, 0, 0),
+            BackgroundTransparency = 1,
+            Text = name,
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 7,
+            Parent = tabBtn,
+        })
+        Themes.Register(btnLbl, { TextColor3 = "TextMuted" })
+
+        -- Tab Page (Scrollable Dual-Column Layout + Optional Full-Width Header Slot)
+        local page = Utility.Create("ScrollingFrame", {
+            Name = "Page_" .. name,
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 3,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+            ZIndex = 5,
+            Parent = pagesHolder,
+        })
+        Themes.Register(page, { ScrollBarImageColor3 = "Accent" })
+        Utility.Padding(page, 12, 12, 14, 12)
+
+        local pageContainer = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 5,
+            Parent = page,
+        })
+        Utility.ListLayout(pageContainer, 10)
+
+        -- Optional Full-width top container
+        local fullSlot = Utility.Create("Frame", {
+            Name = "FullSlot",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            LayoutOrder = 1,
+            ZIndex = 5,
+            Parent = pageContainer,
+        })
+        Utility.ListLayout(fullSlot, 10)
+
+        -- Two-Column Container
+        local columns = Utility.Create("Frame", {
+            Name = "Columns",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            LayoutOrder = 2,
+            ZIndex = 5,
+            Parent = pageContainer,
+        })
+
+        local leftCol = Utility.Create("Frame", {
+            Name = "LeftColumn",
+            Size = UDim2.new(0.5, -5, 0, 0),
+            Position = UDim2.new(0, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 5,
+            Parent = columns,
+        })
+        Utility.ListLayout(leftCol, 10)
+
+        local rightCol = Utility.Create("Frame", {
+            Name = "RightColumn",
+            Size = UDim2.new(0.5, -5, 0, 0),
+            Position = UDim2.new(0.5, 5, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 5,
+            Parent = columns,
+        })
+        Utility.ListLayout(rightCol, 10)
+
+        local tab = {
+            Name = name,
+            Button = tabBtn,
+            Label = btnLbl,
+            Icon = iconInst,
+            Indicator = indicator,
+            Page = page,
+            LeftColumn = leftCol,
+            RightColumn = rightCol,
+            FullSlot = fullSlot,
+        }
+
+        local tabCtx = {
+            Library = library,
+            Window = window,
+            Tab = tab,
+        }
+
+        function tab:AddLeftGroupbox(gbName, gbIcon)
+            return createGroupbox(leftCol, gbName, gbIcon, tabCtx)
+        end
+        function tab:AddRightGroupbox(gbName, gbIcon)
+            return createGroupbox(rightCol, gbName, gbIcon, tabCtx)
+        end
+        function tab:AddFullGroupbox(gbName, gbIcon)
+            return createGroupbox(fullSlot, gbName, gbIcon, tabCtx)
+        end
+        -- Alias AddSection -> AddLeftGroupbox
+        function tab:AddSection(gbName, gbIcon)
+            return createGroupbox(leftCol, gbName, gbIcon, tabCtx)
+        end
+        function tab:AddLeftTabbox(tbName)
+            return createTabbox(leftCol, tbName, tabCtx)
+        end
+        function tab:AddRightTabbox(tbName)
+            return createTabbox(rightCol, tbName, tabCtx)
+        end
+
+        tabBtn.MouseEnter:Connect(function()
+            if window._activeTab ~= tab then
+                Utility.Tween(tabBtn, 0.12, { BackgroundTransparency = 0.65, BackgroundColor3 = Themes.GetColor("SurfaceHover") })
+            end
+        end)
+        tabBtn.MouseLeave:Connect(function()
+            if window._activeTab ~= tab then
+                Utility.Tween(tabBtn, 0.12, { BackgroundTransparency = 1 })
+            end
+        end)
+        tabBtn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            window:SelectTab(tab)
+        end)
+
+        table.insert(self._tabs, tab)
+        if #self._tabs == 1 then
+            self:SelectTab(tab)
+        end
+
+        return tab
+    end
+
+    -- Window visibility & chrome methods
+    function window:Show()
+        self.Visible = true
+        main.Visible = true
+        setBlur(true)
+        local sc = main:FindFirstChildOfClass("UIScale")
+        if sc then
+            sc.Scale = 0.96
+            Utility.Tween(sc, fadeTime, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        end
+    end
+
+    function window:Hide()
+        self.Visible = false
+        setBlur(false)
+        if library._popovers then library._popovers:Close() end
+        main.Visible = false
+    end
+
+    function window:Toggle()
+        if self.Visible then
+            self:Hide()
+        else
+            self:Show()
+        end
+    end
+
+    function window:SetMinimized(minState)
+        self.Minimized = (minState == true)
+        if self.Minimized then
+            self._savedHeight = main.AbsoluteSize.Y
+            body.Visible = false
+            Utility.Tween(main, 0.2, { Size = UDim2.fromOffset(main.AbsoluteSize.X, 50) })
+        else
+            body.Visible = true
+            Utility.Tween(main, 0.22, { Size = UDim2.fromOffset(main.AbsoluteSize.X, self._savedHeight) })
+        end
+    end
+
+    function window:SetTitle(s) titleLbl.Text = tostring(s or "") return self end
+    function window:SetFooter(s) footerLbl.Text = tostring(s or "") return self end
+    function window:Dialog(cfg) return library:Dialog(cfg) end
+
+    -- Wire Chrome Buttons
+    makeChromeBtn("⌘", 2, "Accent", "Command Palette (Ctrl+K)", function()
+        if library._overlays then library._overlays:OpenCommandPalette() end
+    end)
+    makeChromeBtn("−", 3, "SurfaceHover", "Minimize Window", function()
+        window:SetMinimized(not window.Minimized)
+    end)
+    makeChromeBtn("✕", 4, "Danger", "Hide Menu", function()
+        window:Hide()
+    end)
+
+    Utility.Create("UIScale", { Scale = 1, Parent = main })
+    if autoShow then setBlur(true) end
+
+    -- Cleanup blur on library unload
+    library:OnUnload(function()
+        if blurEffect and blurEffect.Parent then
+            blurEffect:Destroy()
+        end
+    end)
+
+    table.insert(library._windows, window)
+    return window
+end
+
+return Containers

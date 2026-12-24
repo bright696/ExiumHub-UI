@@ -1,0 +1,2252 @@
+-- ExiumHub UI Library | Components/Elements.lua
+-- Complete suite of 18+ interactive UI controls with full Obsidian/Linoria drop-in compatibility
+
+local Services = __exium_require("Core/Services")
+local Utility = __exium_require("Core/Utility")
+local Themes = __exium_require("Core/Themes")
+local Icons = __exium_require("Core/Icons")
+
+local UserInputService = Services.UserInputService
+local Players = Services.Players
+local Teams = Services.Teams
+
+local Elements = {}
+
+-- Helper to bind inline addons (AddColorPicker / AddKeyPicker) to Toggle or Label rows
+local function attachAddonHost(element, addonContainer, ctx)
+    function element:AddColorPicker(idx, cfg)
+        return Elements._createInlineColorPicker(ctx, addonContainer, idx, cfg)
+    end
+    function element:AddKeyPicker(idx, cfg)
+        return Elements._createInlineKeyPicker(ctx, addonContainer, idx, cfg, element)
+    end
+    function element:AddTooltip(text)
+        if ctx.Library._tooltip and element.Holder then
+            ctx.Library._tooltip:Bind(element.Holder, text)
+        end
+        return element
+    end
+end
+
+-- Helper to register searchable items for Window live search
+local function registerSearchable(ctx, holder, labelText)
+    if ctx.Window and ctx.Window._registerSearchItem then
+        ctx.Window._registerSearchItem(ctx.Window, {
+            Holder = holder,
+            Text = string.lower(tostring(labelText or "")),
+            Tab = ctx.Tab,
+            Groupbox = ctx.Groupbox,
+        })
+    end
+end
+
+-- ============================================================================
+-- INLINE COLOR PICKER (Chained on Toggle / Label, or standalone row)
+-- ============================================================================
+function Elements._createInlineColorPicker(ctx, parent, idx, cfg)
+    cfg = cfg or {}
+    local lib = ctx.Library
+    local defaultColor = cfg.Default or Themes.GetColor("Accent")
+    local hasAlpha = (cfg.Transparency ~= nil)
+    local transparency = cfg.Transparency or 0
+
+    local swatch = Utility.Create("TextButton", {
+        Name = "ColorSwatch_" .. tostring(idx),
+        Size = UDim2.fromOffset(24, 15),
+        BackgroundColor3 = defaultColor,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 12,
+        Parent = parent,
+    })
+    Utility.Corner(swatch, 4)
+    local swStroke = Utility.Stroke(swatch, Color3.fromRGB(255, 255, 255), 1, 0.72)
+
+    local picker = {
+        Type = "ColorPicker",
+        Index = idx,
+        Value = defaultColor,
+        Transparency = hasAlpha and transparency or nil,
+        Title = cfg.Title or tostring(idx),
+        Holder = swatch,
+        _callbacks = {},
+    }
+    if type(cfg.Callback) == "function" then
+        table.insert(picker._callbacks, cfg.Callback)
+    end
+
+    local function fireChanged()
+        for _, fn in ipairs(picker._callbacks) do
+            task.spawn(fn, picker.Value, picker.Transparency)
+        end
+        lib._notifyDependencyUpdate()
+    end
+
+    function picker:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._callbacks, fn)
+        end
+        return self
+    end
+
+    function picker:SetValueRGB(color, trans)
+        if typeof(color) == "Color3" then
+            self.Value = color
+            swatch.BackgroundColor3 = color
+        end
+        if hasAlpha and type(trans) == "number" then
+            self.Transparency = math.clamp(trans, 0, 1)
+        end
+        fireChanged()
+    end
+
+    function picker:SetValue(hsvTable, trans)
+        if typeof(hsvTable) == "Color3" then
+            self:SetValueRGB(hsvTable, trans)
+        elseif type(hsvTable) == "table" then
+            local c = Color3.fromHSV(hsvTable[1] or 0, hsvTable[2] or 1, hsvTable[3] or 1)
+            self:SetValueRGB(c, trans)
+        end
+    end
+
+    swatch.MouseEnter:Connect(function()
+        Utility.Tween(swStroke, 0.12, { Transparency = 0.2 })
+    end)
+    swatch.MouseLeave:Connect(function()
+        Utility.Tween(swStroke, 0.12, { Transparency = 0.72 })
+    end)
+    swatch.MouseButton1Click:Connect(function()
+        Utility.PlaySound("Click")
+        lib._popovers:OpenColorPicker(picker, swatch, {
+            Title = picker.Title,
+            Color = picker.Value,
+            Transparency = picker.Transparency,
+            OnChanged = function(c, a)
+                picker:SetValueRGB(c, a)
+            end,
+        })
+    end)
+
+    if idx then
+        lib.Options[idx] = picker
+    end
+    return picker
+end
+
+-- ============================================================================
+-- INLINE KEY PICKER (Chained on Toggle / Label, or standalone row)
+-- ============================================================================
+function Elements._createInlineKeyPicker(ctx, parent, idx, cfg, hostElement)
+    cfg = cfg or {}
+    local lib = ctx.Library
+    local mode = cfg.Mode or "Toggle" -- "Toggle", "Hold", "Always"
+    local defaultKey = Utility.NormalizeKeyName(cfg.Default or "None")
+    local syncToggle = cfg.SyncToggleState == true
+
+    local pill = Utility.Create("TextButton", {
+        Name = "KeyPill_" .. tostring(idx),
+        Size = UDim2.new(0, 0, 0, 18),
+        AutomaticSize = Enum.AutomaticSize.X,
+        Text = Utility.DisplayKeyName(defaultKey),
+        Font = Themes.FontBold,
+        TextSize = 10,
+        AutoButtonColor = false,
+        ZIndex = 12,
+        Parent = parent,
+    })
+    Themes.Register(pill, { BackgroundColor3 = "InputBackground", TextColor3 = "TextMuted" })
+    Utility.Corner(pill, 5)
+    local pillStroke = Utility.Stroke(pill, Themes.GetColor("Border"), 1, 0.35)
+    Themes.Register(pillStroke, { Color = "Border" })
+    Utility.Padding(pill, 0, 6, 0, 6)
+
+    local kp = {
+        Type = "KeyPicker",
+        Index = idx,
+        Value = defaultKey,
+        Mode = mode,
+        Text = cfg.Text or tostring(idx),
+        NoUI = cfg.NoUI == true,
+        SyncToggleState = syncToggle,
+        Toggled = (mode == "Always"),
+        _holding = false,
+        _picking = false,
+        Holder = pill,
+        _clickCallbacks = {},
+        _changeCallbacks = {},
+    }
+    if type(cfg.Callback) == "function" then
+        table.insert(kp._clickCallbacks, cfg.Callback)
+    end
+    if type(cfg.ChangedCallback) == "function" then
+        table.insert(kp._changeCallbacks, cfg.ChangedCallback)
+    end
+
+    local function updatePill()
+        if kp._picking then
+            pill.Text = "..."
+            pill.TextColor3 = Themes.GetColor("Accent")
+        else
+            pill.Text = Utility.DisplayKeyName(kp.Value)
+            pill.TextColor3 = Themes.GetColor("TextMuted")
+        end
+        if lib._overlays then
+            lib._overlays:RefreshKeybinds()
+        end
+    end
+
+    function kp:GetState()
+        if self.Mode == "Always" then
+            return true
+        elseif self.Mode == "Hold" then
+            return self._holding
+        else
+            return self.Toggled
+        end
+    end
+
+    function kp:OnClick(fn)
+        if type(fn) == "function" then
+            table.insert(self._clickCallbacks, fn)
+        end
+        return self
+    end
+
+    function kp:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changeCallbacks, fn)
+        end
+        return self
+    end
+
+    function kp:SetValue(data)
+        if type(data) == "table" then
+            if data[1] ~= nil then self.Value = Utility.NormalizeKeyName(data[1]) end
+            if data[2] ~= nil then self.Mode = tostring(data[2]) end
+        elseif type(data) == "string" or typeof(data) == "EnumItem" then
+            self.Value = Utility.NormalizeKeyName(data)
+        end
+        if self.Mode == "Always" then
+            self.Toggled = true
+        end
+        updatePill()
+        for _, fn in ipairs(self._changeCallbacks) do
+            task.spawn(fn, self.Value, self.Mode)
+        end
+    end
+
+    pill.MouseButton1Click:Connect(function()
+        Utility.PlaySound("Click")
+        kp._picking = true
+        updatePill()
+    end)
+
+    pill.MouseButton2Click:Connect(function()
+        Utility.PlaySound("Click")
+        lib._popovers:OpenKeybindMenu(kp, pill, kp.Mode, function(choice)
+            if choice == "Clear" then
+                kp:SetValue({ "None", kp.Mode })
+            else
+                kp:SetValue({ kp.Value, choice })
+            end
+        end)
+    end)
+
+    -- Global input listener for binding & activation
+    local c1 = UserInputService.InputBegan:Connect(function(input, gp)
+        if kp._picking then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                kp._picking = false
+                if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
+                    kp:SetValue({ "None", kp.Mode })
+                else
+                    kp:SetValue({ input.KeyCode.Name, kp.Mode })
+                end
+                return
+            elseif input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.MouseButton2
+                or input.UserInputType == Enum.UserInputType.MouseButton3 then
+                kp._picking = false
+                kp:SetValue({ Utility.NormalizeKeyName(input.UserInputType), kp.Mode })
+                return
+            end
+        end
+
+        if gp then return end
+        if not Utility.InputMatchesKey(input, kp.Value) then return end
+
+        -- If this KeyPicker is the Library.ToggleKeybind, toggle the UI!
+        if lib.ToggleKeybind == kp then
+            lib:Toggle()
+            return
+        end
+
+        if kp.Mode == "Hold" then
+            kp._holding = true
+            if syncToggle and hostElement and hostElement.SetValue then
+                hostElement:SetValue(true)
+            end
+            for _, fn in ipairs(kp._clickCallbacks) do
+                task.spawn(fn, true)
+            end
+            if lib._overlays then lib._overlays:RefreshKeybinds() end
+        elseif kp.Mode == "Toggle" then
+            kp.Toggled = not kp.Toggled
+            if syncToggle and hostElement and hostElement.SetValue then
+                hostElement:SetValue(kp.Toggled)
+            end
+            for _, fn in ipairs(kp._clickCallbacks) do
+                task.spawn(fn, kp.Toggled)
+            end
+            if lib._overlays then lib._overlays:RefreshKeybinds() end
+        end
+    end)
+
+    local c2 = UserInputService.InputEnded:Connect(function(input)
+        if kp.Mode == "Hold" and kp._holding and Utility.InputMatchesKey(input, kp.Value) then
+            kp._holding = false
+            if syncToggle and hostElement and hostElement.SetValue then
+                hostElement:SetValue(false)
+            end
+            for _, fn in ipairs(kp._clickCallbacks) do
+                task.spawn(fn, false)
+            end
+            if lib._overlays then lib._overlays:RefreshKeybinds() end
+        end
+    end)
+
+    lib._connMgr:Add(c1)
+    lib._connMgr:Add(c2)
+
+    if idx then
+        lib.Options[idx] = kp
+    end
+    updatePill()
+    return kp
+end
+
+-- ============================================================================
+-- MIXIN ATTACHED TO ALL ELEMENT CONTAINERS (Groupbox, Tabbox Tab, DependencyBox)
+-- ============================================================================
+function Elements.Attach(target, containerFrame, ctx)
+    local lib = ctx.Library
+
+    -- 1. ADD TOGGLE (Animated Pill Switch + Risky + Chainable Addons)
+    function target:AddToggle(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("Toggle_" .. tostring(math.random(10000, 99999)))
+        end
+        cfg = cfg or {}
+        local text = tostring(cfg.Text or idx)
+        local value = cfg.Default == true
+        local disabled = cfg.Disabled == true
+        local risky = cfg.Risky == true
+        local checkboxStyle = cfg.Style == "Checkbox"
+
+        local row = Utility.Create("TextButton", {
+            Name = "Toggle_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(row, { BackgroundColor3 = "SurfaceHover" })
+        Utility.Corner(row, 6)
+
+        -- Left indicator (Pill Switch or Checkbox)
+        local track, knob, checkMark
+        if checkboxStyle then
+            track = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(17, 17),
+                Position = UDim2.new(0, 4, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                ZIndex = 11,
+                Parent = row,
+            })
+            Utility.Corner(track, 5)
+            checkMark = Utility.Create("TextLabel", {
+                Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1,
+                Text = "✓",
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextTransparency = value and 0 or 1,
+                ZIndex = 12,
+                Parent = track,
+            })
+        else
+            track = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(34, 18),
+                Position = UDim2.new(0, 4, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                ZIndex = 11,
+                Parent = row,
+            })
+            Utility.Corner(track, 9)
+            knob = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(12, 12),
+                Position = value and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 12,
+                Parent = track,
+            })
+            Utility.Corner(knob, 6)
+        end
+
+        local trackStroke = Utility.Stroke(track, Themes.GetColor("Border"), 1, 0.35)
+
+        local labelOffset = checkboxStyle and 28 or 46
+        local lbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -(labelOffset + 76), 1, 0),
+            Position = UDim2.new(0, labelOffset, 0, 0),
+            BackgroundTransparency = 1,
+            Text = text,
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = row,
+        })
+
+        local addonHolder = Utility.Create("Frame", {
+            Name = "Addons",
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -4, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = row,
+        })
+        Utility.ListLayout(addonHolder, 5, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+
+        local toggle = {
+            Type = "Toggle",
+            Index = idx,
+            Text = text,
+            TabName = ctx.Tab and ctx.Tab.Name or nil,
+            Value = value,
+            Disabled = disabled,
+            Holder = row,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then
+            table.insert(toggle._callbacks, cfg.Callback)
+        end
+
+        local function render(animate)
+            local dur = animate and 0.16 or 0
+            local onColor = risky and Themes.GetColor("Danger") or Themes.GetColor("Accent")
+            local offColor = Themes.GetColor("InputBackground")
+            Utility.Tween(track, dur, {
+                BackgroundColor3 = toggle.Value and onColor or offColor,
+            })
+            trackStroke.Color = toggle.Value and onColor or Themes.GetColor("Border")
+            trackStroke.Transparency = toggle.Value and 0.15 or 0.35
+
+            if checkboxStyle and checkMark then
+                Utility.Tween(checkMark, dur, { TextTransparency = toggle.Value and 0 or 1 })
+            elseif knob then
+                Utility.Tween(knob, dur, {
+                    Position = toggle.Value and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                })
+            end
+
+            if toggle.Disabled then
+                lbl.TextColor3 = Themes.GetColor("TextDim")
+            elseif risky then
+                lbl.TextColor3 = toggle.Value and Themes.GetColor("Danger") or Themes.GetColor("Warning")
+            else
+                lbl.TextColor3 = toggle.Value and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
+            end
+        end
+
+        Themes.RegisterCallback(function()
+            if row and row.Parent then render(false) end
+        end)
+
+        function toggle:SetValue(newVal, silent)
+            local b = (newVal == true)
+            if self.Value == b and not silent then
+                render(true)
+                return
+            end
+            self.Value = b
+            render(true)
+            if not silent then
+                for _, fn in ipairs(self._callbacks) do
+                    task.spawn(fn, self.Value)
+                end
+            end
+            lib._notifyDependencyUpdate()
+        end
+
+        function toggle:OnChanged(fn)
+            if type(fn) == "function" then
+                table.insert(self._callbacks, fn)
+            end
+            return self
+        end
+
+        function toggle:SetText(s)
+            self.Text = tostring(s)
+            lbl.Text = self.Text
+            return self
+        end
+
+        function toggle:SetDisabled(b)
+            self.Disabled = (b == true)
+            render(false)
+            return self
+        end
+
+        row.MouseEnter:Connect(function()
+            if not toggle.Disabled then
+                Utility.Tween(row, 0.1, { BackgroundTransparency = 0.55 })
+            end
+        end)
+        row.MouseLeave:Connect(function()
+            Utility.Tween(row, 0.1, { BackgroundTransparency = 1 })
+        end)
+        row.MouseButton1Click:Connect(function()
+            if toggle.Disabled then return end
+            Utility.PlaySound("Toggle")
+            toggle:SetValue(not toggle.Value)
+        end)
+
+        attachAddonHost(toggle, addonHolder, ctx)
+        if cfg.Tooltip then toggle:AddTooltip(cfg.Tooltip) end
+        registerSearchable(ctx, row, text)
+
+        if idx then lib.Toggles[idx] = toggle end
+        return toggle
+    end
+
+    -- 2. ADD CHECKBOX (Checkbox visual variant)
+    function target:AddCheckbox(idx, cfg)
+        if type(idx) == "table" then
+            idx.Style = "Checkbox"
+            return self:AddToggle(idx)
+        end
+        cfg = cfg or {}
+        cfg.Style = "Checkbox"
+        return self:AddToggle(idx, cfg)
+    end
+
+    -- 3. ADD SLIDER (Smooth Gradient Fill + Click-to-Type Inline Numeric Editing!)
+    function target:AddSlider(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("Slider_" .. tostring(math.random(10000, 99999)))
+        end
+        cfg = cfg or {}
+        local text = tostring(cfg.Text or idx)
+        local minVal = tonumber(cfg.Min) or 0
+        local maxVal = tonumber(cfg.Max) or 100
+        local rounding = tonumber(cfg.Rounding) or 0
+        local suffix = tostring(cfg.Suffix or "")
+        local prefix = tostring(cfg.Prefix or "")
+        local hideMax = cfg.HideMax == true
+        local compact = cfg.Compact == true
+        local defaultVal = math.clamp(tonumber(cfg.Default) or minVal, minVal, maxVal)
+
+        local holder = Utility.Create("Frame", {
+            Name = "Slider_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, compact and 26 or 40),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local headerRow = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 18),
+            BackgroundTransparency = 1,
+            Visible = not compact,
+            ZIndex = 11,
+            Parent = holder,
+        })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -80, 1, 0),
+            Position = UDim2.new(0, 2, 0, 0),
+            BackgroundTransparency = 1,
+            Text = text,
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = headerRow,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
+
+        -- Editable numeric readout (click to type exact number!)
+        local valueBox = Utility.Create("TextBox", {
+            Size = UDim2.new(0, 76, 1, 0),
+            Position = UDim2.new(1, -78, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            Font = Themes.FontBold,
+            TextSize = 11,
+            ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 12,
+            Parent = headerRow,
+        })
+        Themes.Register(valueBox, { TextColor3 = "Accent" })
+
+        local trackBtn = Utility.Create("TextButton", {
+            Size = UDim2.new(1, -4, 0, compact and 20 or 16),
+            Position = UDim2.new(0, 2, 0, compact and 3 or 21),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 11,
+            Parent = holder,
+        })
+
+        local track = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, compact and 16 or 6),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            ZIndex = 11,
+            Parent = trackBtn,
+        })
+        Themes.Register(track, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(track, compact and 5 or 3)
+        local trackStroke = Utility.Stroke(track, Themes.GetColor("Border"), 1, 0.45)
+        Themes.Register(trackStroke, { Color = "Border" })
+
+        local fill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            ZIndex = 12,
+            Parent = track,
+        })
+        Themes.Register(fill, { BackgroundColor3 = "Accent" })
+        Utility.Corner(fill, compact and 5 or 3)
+        local fillGrad = Utility.Gradient(fill, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+
+        local thumb = nil
+        if not compact then
+            thumb = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(12, 12),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0, 0, 0.5, 0),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 13,
+                Parent = track,
+            })
+            Utility.Corner(thumb, 6)
+            local thumbStroke = Utility.Stroke(thumb, Themes.GetColor("Accent"), 1.6, 0.05)
+            Themes.Register(thumbStroke, { Color = "Accent" })
+        end
+
+        local compactOverlay = nil
+        if compact then
+            compactOverlay = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -12, 1, 0),
+                Position = UDim2.new(0, 6, 0, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                Font = Themes.FontBold,
+                TextSize = 11,
+                ZIndex = 14,
+                Parent = track,
+            })
+            Themes.Register(compactOverlay, { TextColor3 = "Text" })
+        end
+
+        local slider = {
+            Type = "Slider",
+            Index = idx,
+            Text = text,
+            Value = Utility.Round(defaultVal, rounding),
+            Min = minVal,
+            Max = maxVal,
+            Rounding = rounding,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then
+            table.insert(slider._callbacks, cfg.Callback)
+        end
+
+        local function formatVal(v)
+            local formatted = prefix .. Utility.FormatNumber(v, slider.Rounding) .. suffix
+            if not hideMax and not compact then
+                return formatted .. "/" .. Utility.FormatNumber(slider.Max, slider.Rounding) .. suffix
+            end
+            return formatted
+        end
+
+        local function render(animate)
+            local span = math.max(slider.Max - slider.Min, 0.0001)
+            local pct = math.clamp((slider.Value - slider.Min) / span, 0, 1)
+            local dur = animate and 0.08 or 0
+            Utility.Tween(fill, dur, { Size = UDim2.new(pct, 0, 1, 0) })
+            if thumb then
+                Utility.Tween(thumb, dur, { Position = UDim2.new(pct, 0, 0.5, 0) })
+            end
+            local txt = formatVal(slider.Value)
+            valueBox.Text = txt
+            if compactOverlay then
+                compactOverlay.Text = text .. ": " .. prefix .. Utility.FormatNumber(slider.Value, slider.Rounding) .. suffix
+            end
+        end
+
+        Themes.RegisterCallback(function(cur)
+            if fillGrad and fillGrad.Parent then
+                fillGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, cur.Accent),
+                    ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+                })
+            end
+        end)
+
+        function slider:SetValue(num, silent)
+            local n = tonumber(num)
+            if not n then return end
+            n = Utility.Round(math.clamp(n, self.Min, self.Max), self.Rounding)
+            local changed = (n ~= self.Value)
+            self.Value = n
+            render(true)
+            if changed and not silent then
+                for _, fn in ipairs(self._callbacks) do
+                    task.spawn(fn, self.Value)
+                end
+                lib._notifyDependencyUpdate()
+            end
+        end
+
+        function slider:SetMin(n)
+            self.Min = tonumber(n) or self.Min
+            self:SetValue(math.clamp(self.Value, self.Min, self.Max), true)
+        end
+
+        function slider:SetMax(n)
+            self.Max = tonumber(n) or self.Max
+            self:SetValue(math.clamp(self.Value, self.Min, self.Max), true)
+        end
+
+        function slider:OnChanged(fn)
+            if type(fn) == "function" then
+                table.insert(self._callbacks, fn)
+            end
+            return self
+        end
+
+        local dragging = false
+        local function updateFromX(xPos)
+            local absX = track.AbsolutePosition.X
+            local absW = math.max(track.AbsoluteSize.X, 1)
+            local pct = math.clamp((xPos - absX) / absW, 0, 1)
+            local raw = slider.Min + (slider.Max - slider.Min) * pct
+            slider:SetValue(raw)
+        end
+
+        trackBtn.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                updateFromX(inp.Position.X)
+                if thumb then Utility.Tween(thumb, 0.1, { Size = UDim2.fromOffset(14, 14) }) end
+            end
+        end)
+
+        local moveConn = UserInputService.InputChanged:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                updateFromX(inp.Position.X)
+            end
+        end)
+        local endConn = UserInputService.InputEnded:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+                dragging = false
+                if thumb then Utility.Tween(thumb, 0.1, { Size = UDim2.fromOffset(12, 12) }) end
+            end
+        end)
+        lib._connMgr:Add(moveConn)
+        lib._connMgr:Add(endConn)
+
+        valueBox.Focused:Connect(function()
+            valueBox.Text = Utility.FormatNumber(slider.Value, slider.Rounding)
+        end)
+        valueBox.FocusLost:Connect(function()
+            local num = tonumber(valueBox.Text:match("[-%d%.]+"))
+            if num then
+                slider:SetValue(num)
+            else
+                render(false)
+            end
+        end)
+
+        render(false)
+        if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
+        registerSearchable(ctx, holder, text)
+
+        if idx then lib.Options[idx] = slider end
+        return slider
+    end
+
+    -- 4. ADD RANGE SLIDER (Dual-Handle Min/Max Range)
+    function target:AddRangeSlider(idx, cfg)
+        cfg = cfg or {}
+        local text = tostring(cfg.Text or idx)
+        local minBound = tonumber(cfg.Min) or 0
+        local maxBound = tonumber(cfg.Max) or 100
+        local rounding = tonumber(cfg.Rounding) or 0
+        local suffix = tostring(cfg.Suffix or "")
+        local def = cfg.Default or { Min = minBound, Max = maxBound }
+        local low = math.clamp(tonumber(def.Min or def[1]) or minBound, minBound, maxBound)
+        local high = math.clamp(tonumber(def.Max or def[2]) or maxBound, low, maxBound)
+
+        local holder = Utility.Create("Frame", {
+            Name = "RangeSlider_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, 40),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -96, 0, 18),
+            Position = UDim2.new(0, 2, 0, 0),
+            BackgroundTransparency = 1,
+            Text = text,
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
+
+        local valLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 92, 0, 18),
+            Position = UDim2.new(1, -94, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(valLbl, { TextColor3 = "Accent" })
+
+        local trackBtn = Utility.Create("TextButton", {
+            Size = UDim2.new(1, -4, 0, 16),
+            Position = UDim2.new(0, 2, 0, 21),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 11,
+            Parent = holder,
+        })
+
+        local track = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 6),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            ZIndex = 11,
+            Parent = trackBtn,
+        })
+        Themes.Register(track, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(track, 3)
+
+        local fill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            ZIndex = 12,
+            Parent = track,
+        })
+        Themes.Register(fill, { BackgroundColor3 = "Accent" })
+        Utility.Corner(fill, 3)
+
+        local thumbL = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(12, 12),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            ZIndex = 13,
+            Parent = track,
+        })
+        Utility.Corner(thumbL, 6)
+        Utility.Stroke(thumbL, Themes.GetColor("Accent"), 1.5, 0.05)
+
+        local thumbR = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(12, 12),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            ZIndex = 13,
+            Parent = track,
+        })
+        Utility.Corner(thumbR, 6)
+        Utility.Stroke(thumbR, Themes.GetColor("Accent"), 1.5, 0.05)
+
+        local range = {
+            Type = "RangeSlider",
+            Index = idx,
+            Value = { Min = low, Max = high },
+            Min = minBound,
+            Max = maxBound,
+            Rounding = rounding,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then table.insert(range._callbacks, cfg.Callback) end
+
+        local function render()
+            local span = math.max(range.Max - range.Min, 0.0001)
+            local pL = (range.Value.Min - range.Min) / span
+            local pR = (range.Value.Max - range.Min) / span
+            fill.Position = UDim2.new(pL, 0, 0, 0)
+            fill.Size = UDim2.new(math.max(pR - pL, 0), 0, 1, 0)
+            thumbL.Position = UDim2.new(pL, 0, 0.5, 0)
+            thumbR.Position = UDim2.new(pR, 0, 0.5, 0)
+            valLbl.Text = Utility.FormatNumber(range.Value.Min, rounding) .. suffix .. " - " .. Utility.FormatNumber(range.Value.Max, rounding) .. suffix
+        end
+
+        function range:SetValue(tbl, silent)
+            if type(tbl) ~= "table" then return end
+            local lo = Utility.Round(math.clamp(tonumber(tbl.Min or tbl[1]) or self.Value.Min, self.Min, self.Max), self.Rounding)
+            local hi = Utility.Round(math.clamp(tonumber(tbl.Max or tbl[2]) or self.Value.Max, lo, self.Max), self.Rounding)
+            self.Value = { Min = lo, Max = hi }
+            render()
+            if not silent then
+                for _, fn in ipairs(self._callbacks) do task.spawn(fn, self.Value) end
+            end
+        end
+
+        function range:OnChanged(fn)
+            if type(fn) == "function" then table.insert(self._callbacks, fn) end
+            return self
+        end
+
+        local activeHandle = nil
+        local function update(xPos)
+            local pct = math.clamp((xPos - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+            local raw = Utility.Round(range.Min + (range.Max - range.Min) * pct, range.Rounding)
+            if activeHandle == "L" then
+                range:SetValue({ Min = math.min(raw, range.Value.Max), Max = range.Value.Max })
+            elseif activeHandle == "R" then
+                range:SetValue({ Min = range.Value.Min, Max = math.max(raw, range.Value.Min) })
+            end
+        end
+
+        trackBtn.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                local distL = math.abs(inp.Position.X - thumbL.AbsolutePosition.X)
+                local distR = math.abs(inp.Position.X - thumbR.AbsolutePosition.X)
+                activeHandle = (distL <= distR) and "L" or "R"
+                update(inp.Position.X)
+            end
+        end)
+        lib._connMgr:Add(UserInputService.InputChanged:Connect(function(inp)
+            if activeHandle and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                update(inp.Position.X)
+            end
+        end))
+        lib._connMgr:Add(UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                activeHandle = nil
+            end
+        end))
+
+        render()
+        registerSearchable(ctx, holder, text)
+        if idx then lib.Options[idx] = range end
+        return range
+    end
+
+    -- 5. ADD DROPDOWN (Single / Multi / Searchable / SpecialType Player & Team)
+    function target:AddDropdown(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("Dropdown_" .. tostring(math.random(10000, 99999)))
+        end
+        cfg = cfg or {}
+        local text = cfg.Text
+        local isMulti = cfg.Multi == true
+        local allowNull = cfg.AllowNull == true
+        local specialType = cfg.SpecialType -- "Player" or "Team"
+        local values = {}
+
+        local function fetchSpecialValues()
+            local list = {}
+            if specialType == "Player" then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if not (cfg.ExcludeLocalPlayer and p == Players.LocalPlayer) then
+                        table.insert(list, p.Name)
+                    end
+                end
+            elseif specialType == "Team" then
+                for _, t in ipairs(Teams:GetTeams()) do
+                    table.insert(list, t.Name)
+                end
+            end
+            return list
+        end
+
+        if specialType then
+            values = fetchSpecialValues()
+        elseif type(cfg.Values) == "table" then
+            values = table.clone(cfg.Values)
+        end
+
+        local hasLabel = (text ~= nil and tostring(text) ~= "")
+        local holder = Utility.Create("Frame", {
+            Name = "Dropdown_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, hasLabel and 48 or 30),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        if hasLabel then
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -4, 0, 16),
+                Position = UDim2.new(0, 2, 0, 0),
+                BackgroundTransparency = 1,
+                Text = tostring(text),
+                Font = Themes.Font,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextMuted" })
+        end
+
+        local btn = Utility.Create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 28),
+            Position = UDim2.new(0, 0, 0, hasLabel and 19 or 1),
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(btn, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(btn, 7)
+        local stroke = Utility.Stroke(btn, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        local valLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -30, 1, 0),
+            Position = UDim2.new(0, 10, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "--",
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 12,
+            Parent = btn,
+        })
+        Themes.Register(valLbl, { TextColor3 = "Text" })
+
+        local chevron = Utility.Create("TextLabel", {
+            Size = UDim2.fromOffset(20, 28),
+            Position = UDim2.new(1, -24, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "▾",
+            Font = Themes.FontBold,
+            TextSize = 12,
+            ZIndex = 12,
+            Parent = btn,
+        })
+        Themes.Register(chevron, { TextColor3 = "TextMuted" })
+
+        local dropdown = {
+            Type = "Dropdown",
+            Index = idx,
+            Text = tostring(text or idx),
+            Multi = isMulti,
+            Values = values,
+            Value = isMulti and {} or nil,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then
+            table.insert(dropdown._callbacks, cfg.Callback)
+        end
+
+        -- Initialize default value(s)
+        if isMulti then
+            if type(cfg.Default) == "table" then
+                for k, v in pairs(cfg.Default) do
+                    if type(k) == "number" and type(v) == "string" then
+                        dropdown.Value[v] = true
+                    elseif v == true then
+                        dropdown.Value[tostring(k)] = true
+                    end
+                end
+            elseif type(cfg.Default) == "string" then
+                dropdown.Value[cfg.Default] = true
+            end
+        else
+            if type(cfg.Default) == "number" then
+                dropdown.Value = values[cfg.Default]
+            elseif cfg.Default ~= nil then
+                dropdown.Value = cfg.Default
+            elseif not allowNull and #values > 0 then
+                dropdown.Value = values[1]
+            end
+        end
+
+        local function updateDisplay()
+            if dropdown.Multi then
+                local selected = {}
+                for _, v in ipairs(dropdown.Values) do
+                    if dropdown.Value[v] then
+                        table.insert(selected, tostring(v))
+                    end
+                end
+                -- Also include any key set in Value not yet in Values
+                for k, on in pairs(dropdown.Value) do
+                    if on and not table.find(selected, tostring(k)) then
+                        table.insert(selected, tostring(k))
+                    end
+                end
+                valLbl.Text = (#selected > 0) and table.concat(selected, ", ") or "None"
+                valLbl.TextColor3 = (#selected > 0) and Themes.GetColor("Text") or Themes.GetColor("TextDim")
+            else
+                if dropdown.Value ~= nil and tostring(dropdown.Value) ~= "" then
+                    valLbl.Text = tostring(dropdown.Value)
+                    valLbl.TextColor3 = Themes.GetColor("Text")
+                else
+                    valLbl.Text = "Select..."
+                    valLbl.TextColor3 = Themes.GetColor("TextDim")
+                end
+            end
+        end
+
+        function dropdown:SetValue(val, silent)
+            if self.Multi then
+                local map = {}
+                if type(val) == "table" then
+                    for k, v in pairs(val) do
+                        if type(k) == "number" then
+                            map[v] = true
+                        elseif v then
+                            map[k] = true
+                        end
+                    end
+                elseif val ~= nil then
+                    map[val] = true
+                end
+                self.Value = map
+            else
+                if type(val) == "number" and self.Values[val] ~= nil then
+                    self.Value = self.Values[val]
+                else
+                    self.Value = val
+                end
+            end
+            updateDisplay()
+            if not silent then
+                for _, fn in ipairs(self._callbacks) do
+                    task.spawn(fn, self.Value)
+                end
+                lib._notifyDependencyUpdate()
+            end
+        end
+
+        function dropdown:SetValues(newList)
+            self.Values = type(newList) == "table" and table.clone(newList) or {}
+            if not self.Multi and self.Value ~= nil and not table.find(self.Values, self.Value) then
+                self.Value = allowNull and nil or self.Values[1]
+            end
+            updateDisplay()
+        end
+
+        function dropdown:AddValues(extra)
+            if type(extra) == "table" then
+                for _, v in ipairs(extra) do
+                    if not table.find(self.Values, v) then
+                        table.insert(self.Values, v)
+                    end
+                end
+            elseif extra ~= nil and not table.find(self.Values, extra) then
+                table.insert(self.Values, extra)
+            end
+            updateDisplay()
+        end
+
+        function dropdown:OnChanged(fn)
+            if type(fn) == "function" then
+                table.insert(self._callbacks, fn)
+            end
+            return self
+        end
+
+        -- Auto-sync Player / Team special dropdowns
+        if specialType == "Player" then
+            lib._connMgr:Add(Players.PlayerAdded:Connect(function() dropdown:SetValues(fetchSpecialValues()) end))
+            lib._connMgr:Add(Players.PlayerRemoving:Connect(function() task.defer(function() dropdown:SetValues(fetchSpecialValues()) end) end))
+        elseif specialType == "Team" then
+            lib._connMgr:Add(Teams.ChildAdded:Connect(function() dropdown:SetValues(fetchSpecialValues()) end))
+            lib._connMgr:Add(Teams.ChildRemoved:Connect(function() task.defer(function() dropdown:SetValues(fetchSpecialValues()) end) end))
+        end
+
+        btn.MouseEnter:Connect(function()
+            Utility.Tween(stroke, 0.12, { Color = Themes.GetColor("BorderStrong"), Transparency = 0.25 })
+        end)
+        btn.MouseLeave:Connect(function()
+            if not lib._popovers:IsOpenFor(dropdown) then
+                Utility.Tween(stroke, 0.12, { Color = Themes.GetColor("Border"), Transparency = 0.35 })
+            end
+        end)
+
+        btn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            if specialType then
+                dropdown.Values = fetchSpecialValues()
+            end
+            Utility.Tween(chevron, 0.16, { Rotation = 180 })
+            lib._popovers:OpenDropdown(dropdown, btn, {
+                Values = dropdown.Values,
+                Multi = dropdown.Multi,
+                Searchable = cfg.Searchable,
+                MaxVisible = cfg.MaxVisibleDropdownItems or 7,
+                IsSelected = function(v)
+                    if dropdown.Multi then
+                        return dropdown.Value[v] == true
+                    end
+                    return dropdown.Value == v
+                end,
+                OnSelect = function(v)
+                    if dropdown.Multi then
+                        dropdown.Value[v] = not dropdown.Value[v]
+                        if not dropdown.Value[v] then dropdown.Value[v] = nil end
+                        updateDisplay()
+                        for _, fn in ipairs(dropdown._callbacks) do task.spawn(fn, dropdown.Value) end
+                        lib._notifyDependencyUpdate()
+                    else
+                        if allowNull and dropdown.Value == v then
+                            dropdown:SetValue(nil)
+                        else
+                            dropdown:SetValue(v)
+                        end
+                    end
+                end,
+                OnClose = function()
+                    Utility.Tween(chevron, 0.16, { Rotation = 0 })
+                    Utility.Tween(stroke, 0.12, { Color = Themes.GetColor("Border"), Transparency = 0.35 })
+                end,
+            })
+        end)
+
+        updateDisplay()
+        if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
+        registerSearchable(ctx, holder, text or idx)
+
+        if idx then lib.Options[idx] = dropdown end
+        return dropdown
+    end
+
+    -- 6. ADD INPUT / TEXTBOX
+    function target:AddInput(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("Input_" .. tostring(math.random(10000, 99999)))
+        end
+        cfg = cfg or {}
+        local text = cfg.Text
+        local hasLabel = (text ~= nil and tostring(text) ~= "")
+        local numeric = cfg.Numeric == true
+        local finishedOnly = cfg.Finished == true
+        local defaultVal = tostring(cfg.Default or "")
+
+        local holder = Utility.Create("Frame", {
+            Name = "Input_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, hasLabel and 48 or 30),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        if hasLabel then
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -4, 0, 16),
+                Position = UDim2.new(0, 2, 0, 0),
+                BackgroundTransparency = 1,
+                Text = tostring(text),
+                Font = Themes.Font,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextMuted" })
+        end
+
+        local boxWrap = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 28),
+            Position = UDim2.new(0, 0, 0, hasLabel and 19 or 1),
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(boxWrap, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(boxWrap, 7)
+        local stroke = Utility.Stroke(boxWrap, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        local tb = Utility.Create("TextBox", {
+            Size = UDim2.new(1, -16, 1, 0),
+            Position = UDim2.new(0, 8, 0, 0),
+            BackgroundTransparency = 1,
+            Text = defaultVal,
+            PlaceholderText = tostring(cfg.Placeholder or "Type here..."),
+            Font = Themes.Font,
+            TextSize = 12,
+            ClearTextOnFocus = cfg.ClearTextOnFocus == true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ClipsDescendants = true,
+            ZIndex = 12,
+            Parent = boxWrap,
+        })
+        Themes.Register(tb, { TextColor3 = "Text", PlaceholderColor3 = "TextDim" })
+
+        local inputObj = {
+            Type = "Input",
+            Index = idx,
+            Text = tostring(text or idx),
+            Value = defaultVal,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then table.insert(inputObj._callbacks, cfg.Callback) end
+
+        local function applyValue(str, fire)
+            if numeric then
+                str = str:gsub("[^%d%.%-]", "")
+            end
+            if cfg.MaxLength and #str > cfg.MaxLength then
+                str = str:sub(1, cfg.MaxLength)
+            end
+            inputObj.Value = str
+            if tb.Text ~= str then tb.Text = str end
+            if fire then
+                for _, fn in ipairs(inputObj._callbacks) do
+                    task.spawn(fn, inputObj.Value)
+                end
+                lib._notifyDependencyUpdate()
+            end
+        end
+
+        function inputObj:SetValue(str, silent)
+            applyValue(tostring(str or ""), not silent)
+        end
+
+        function inputObj:OnChanged(fn)
+            if type(fn) == "function" then table.insert(self._callbacks, fn) end
+            return self
+        end
+
+        tb.Focused:Connect(function()
+            Utility.Tween(stroke, 0.14, { Color = Themes.GetColor("Accent"), Transparency = 0.08 })
+        end)
+        tb.FocusLost:Connect(function()
+            Utility.Tween(stroke, 0.14, { Color = Themes.GetColor("Border"), Transparency = 0.35 })
+            applyValue(tb.Text, true)
+        end)
+        tb:GetPropertyChangedSignal("Text"):Connect(function()
+            if not finishedOnly then
+                applyValue(tb.Text, true)
+            end
+        end)
+
+        if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
+        registerSearchable(ctx, holder, text or idx)
+        if idx then lib.Options[idx] = inputObj end
+        return inputObj
+    end
+
+    -- 7. ADD BUTTON (Supports string+fn OR table cfg, DoubleClick confirm, Risky, Chained Dual Buttons!)
+    function target:AddButton(arg1, arg2)
+        local cfg = {}
+        if type(arg1) == "table" then
+            cfg = arg1
+        else
+            cfg = { Text = tostring(arg1 or "Button"), Func = arg2 }
+        end
+
+        local row = Utility.Create("Frame", {
+            Name = "ButtonRow",
+            Size = UDim2.new(1, 0, 0, 30),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local function buildButton(bCfg, isSub)
+            local text = tostring(bCfg.Text or "Button")
+            local fn = bCfg.Func or bCfg.Callback
+            local doubleClick = bCfg.DoubleClick == true
+            local risky = bCfg.Risky == true
+            local primary = bCfg.Primary == true
+            local disabled = bCfg.Disabled == true
+
+            local btn = Utility.Create("TextButton", {
+                Size = UDim2.fromScale(1, 1),
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 11,
+                Parent = row,
+            })
+            Utility.Corner(btn, 7)
+            local stroke = Utility.Stroke(btn, Themes.GetColor("Border"), 1, 0.35)
+
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -14, 1, 0),
+                Position = UDim2.new(0, 7, 0, 0),
+                BackgroundTransparency = 1,
+                Text = text,
+                Font = Themes.FontBold,
+                TextSize = 12,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 12,
+                Parent = btn,
+            })
+
+            local btnObj = {
+                Type = "Button",
+                Text = text,
+                Disabled = disabled,
+                Holder = row,
+                Button = btn,
+            }
+
+            local function applyStyle(hovered)
+                if btnObj.Disabled then
+                    btn.BackgroundColor3 = Themes.GetColor("InputBackground")
+                    lbl.TextColor3 = Themes.GetColor("TextDim")
+                    stroke.Color = Themes.GetColor("Border")
+                    stroke.Transparency = 0.6
+                elseif primary then
+                    local base = Themes.GetColor("Accent")
+                    btn.BackgroundColor3 = hovered and Utility.Lighten(base, 0.1) or base
+                    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+                    stroke.Color = base
+                    stroke.Transparency = 0.2
+                elseif risky then
+                    local base = Themes.GetColor("Danger")
+                    btn.BackgroundColor3 = hovered and base or Themes.GetColor("SurfaceHover")
+                    lbl.TextColor3 = hovered and Color3.fromRGB(255, 255, 255) or base
+                    stroke.Color = base
+                    stroke.Transparency = hovered and 0.1 or 0.45
+                else
+                    btn.BackgroundColor3 = hovered and Themes.GetColor("SurfaceHover") or Themes.GetColor("InputBackground")
+                    lbl.TextColor3 = Themes.GetColor("Text")
+                    stroke.Color = hovered and Themes.GetColor("BorderStrong") or Themes.GetColor("Border")
+                    stroke.Transparency = hovered and 0.25 or 0.35
+                end
+            end
+
+            Themes.RegisterCallback(function()
+                if btn and btn.Parent then applyStyle(false) end
+            end)
+
+            local confirming = false
+            btn.MouseEnter:Connect(function() applyStyle(true) end)
+            btn.MouseLeave:Connect(function() applyStyle(false) end)
+
+            btn.MouseButton1Click:Connect(function()
+                if btnObj.Disabled then return end
+                Utility.PlaySound("Click")
+                if doubleClick and not confirming then
+                    confirming = true
+                    lbl.Text = "Confirm: " .. btnObj.Text .. "?"
+                    stroke.Color = Themes.GetColor("Warning")
+                    task.delay(2.2, function()
+                        if confirming then
+                            confirming = false
+                            if lbl and lbl.Parent then
+                                lbl.Text = btnObj.Text
+                                applyStyle(false)
+                            end
+                        end
+                    end)
+                    return
+                end
+                confirming = false
+                lbl.Text = btnObj.Text
+                -- Micro press pulse
+                Utility.Tween(btn, 0.08, { BackgroundTransparency = 0.25 })
+                task.delay(0.09, function()
+                    if btn and btn.Parent then
+                        Utility.Tween(btn, 0.14, { BackgroundTransparency = 0 })
+                    end
+                end)
+                if type(fn) == "function" then
+                    task.spawn(fn)
+                end
+            end)
+
+            function btnObj:SetText(s)
+                self.Text = tostring(s)
+                lbl.Text = self.Text
+                return self
+            end
+
+            function btnObj:SetDisabled(b)
+                self.Disabled = (b == true)
+                applyStyle(false)
+                return self
+            end
+
+            function btnObj:AddTooltip(tip)
+                if lib._tooltip then lib._tooltip:Bind(btn, tip) end
+                return self
+            end
+
+            if bCfg.Tooltip then btnObj:AddTooltip(bCfg.Tooltip) end
+            registerSearchable(ctx, row, text)
+
+            -- Allow chaining :AddButton(...) for dual side-by-side buttons!
+            if not isSub then
+                function btnObj:AddButton(sArg1, sArg2)
+                    local sCfg = (type(sArg1) == "table") and sArg1 or { Text = tostring(sArg1 or "Button"), Func = sArg2 }
+                    btn.Size = UDim2.new(0.5, -3, 1, 0)
+                    btn.Position = UDim2.new(0, 0, 0, 0)
+                    local subObj = buildButton(sCfg, true)
+                    subObj.Button.Size = UDim2.new(0.5, -3, 1, 0)
+                    subObj.Button.Position = UDim2.new(0.5, 3, 0, 0)
+                    return subObj
+                end
+            end
+
+            return btnObj
+        end
+
+        return buildButton(cfg, false)
+    end
+
+    -- 8. ADD LABEL (Supports wrapping, RichText, :SetText, :AddColorPicker, :AddKeyPicker!)
+    function target:AddLabel(textOrCfg, doesWrap)
+        local cfg = {}
+        if type(textOrCfg) == "table" then
+            cfg = textOrCfg
+        else
+            cfg = { Text = tostring(textOrCfg or ""), DoesWrap = doesWrap == true }
+        end
+
+        local wrap = cfg.DoesWrap == true
+        local row = Utility.Create("Frame", {
+            Name = "LabelRow",
+            Size = UDim2.new(1, 0, 0, wrap and 0 or 22),
+            AutomaticSize = wrap and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local lbl = Utility.Create("TextLabel", {
+            Size = wrap and UDim2.new(1, -4, 0, 0) or UDim2.new(1, -80, 1, 0),
+            AutomaticSize = wrap and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
+            Position = UDim2.new(0, 2, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Text or ""),
+            Font = cfg.Bold and Themes.FontBold or Themes.Font,
+            TextSize = cfg.Size or 12,
+            TextWrapped = wrap,
+            RichText = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = row,
+        })
+        Themes.Register(lbl, { TextColor3 = cfg.Color or "TextMuted" })
+
+        local addonHolder = Utility.Create("Frame", {
+            Name = "Addons",
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -4, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = row,
+        })
+        Utility.ListLayout(addonHolder, 5, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+
+        local labelObj = {
+            Type = "Label",
+            Text = tostring(cfg.Text or ""),
+            Holder = row,
+            Label = lbl,
+        }
+
+        function labelObj:SetText(s)
+            self.Text = tostring(s or "")
+            lbl.Text = self.Text
+            return self
+        end
+
+        function labelObj:SetVisible(v)
+            row.Visible = (v == true)
+            return self
+        end
+
+        attachAddonHost(labelObj, addonHolder, ctx)
+        registerSearchable(ctx, row, cfg.Text)
+        return labelObj
+    end
+
+    -- 9. ADD PARAGRAPH (Info Card with Left Accent Bar)
+    function target:AddParagraph(cfg)
+        cfg = cfg or {}
+        local card = Utility.Create("Frame", {
+            Name = "ParagraphCard",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 7)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.45)
+        Themes.Register(stroke, { Color = "Border" })
+
+        local bar = Utility.Create("Frame", {
+            Size = UDim2.new(0, 3, 1, -12),
+            Position = UDim2.new(0, 0, 0, 6),
+            BorderSizePixel = 0,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(bar, { BackgroundColor3 = cfg.Accent or "Accent" })
+        Utility.Corner(bar, 2)
+
+        local body = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Padding(body, 8, 10, 8, 12)
+        Utility.ListLayout(body, 3)
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Title or "Info"),
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextWrapped = true,
+            RichText = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 12,
+            Parent = body,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "Text" })
+
+        local descLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Content or cfg.Description or ""),
+            Font = Themes.Font,
+            TextSize = 11,
+            TextWrapped = true,
+            RichText = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 12,
+            Parent = body,
+        })
+        Themes.Register(descLbl, { TextColor3 = "TextMuted" })
+
+        local obj = { Holder = card }
+        function obj:SetTitle(s) titleLbl.Text = tostring(s or "") return self end
+        function obj:SetContent(s) descLbl.Text = tostring(s or "") return self end
+        function obj:SetDesc(s) descLbl.Text = tostring(s or "") return self end
+        registerSearchable(ctx, card, (cfg.Title or "") .. " " .. (cfg.Content or ""))
+        return obj
+    end
+
+    -- 10. ADD DIVIDER (Hairline or Labeled Divider)
+    function target:AddDivider(text)
+        local hasText = (text ~= nil and tostring(text) ~= "")
+        local holder = Utility.Create("Frame", {
+            Name = "Divider",
+            Size = UDim2.new(1, 0, 0, hasText and 18 or 10),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        if not hasText then
+            local line = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 1),
+                Position = UDim2.new(0, 0, 0.5, 0),
+                BorderSizePixel = 0,
+                BackgroundTransparency = 0.5,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(line, { BackgroundColor3 = "Border" })
+        else
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Position = UDim2.fromScale(0.5, 0.5),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundTransparency = 1,
+                Text = "  " .. string.upper(tostring(text)) .. "  ",
+                Font = Themes.FontBold,
+                TextSize = 10,
+                ZIndex = 12,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextDim" })
+            local leftLine = Utility.Create("Frame", {
+                Size = UDim2.new(0.32, 0, 0, 1),
+                Position = UDim2.new(0, 0, 0.5, 0),
+                BorderSizePixel = 0,
+                BackgroundTransparency = 0.55,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            local rightLine = Utility.Create("Frame", {
+                Size = UDim2.new(0.32, 0, 0, 1),
+                Position = UDim2.new(0.68, 0, 0.5, 0),
+                BorderSizePixel = 0,
+                BackgroundTransparency = 0.55,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(leftLine, { BackgroundColor3 = "Border" })
+            Themes.Register(rightLine, { BackgroundColor3 = "Border" })
+        end
+        return holder
+    end
+
+    -- 11. STANDALONE COLOR PICKER ROW
+    function target:AddColorPicker(idx, cfg)
+        cfg = cfg or {}
+        local lblObj = self:AddLabel(cfg.Title or cfg.Text or tostring(idx))
+        return lblObj:AddColorPicker(idx, cfg)
+    end
+
+    -- 12. STANDALONE KEY PICKER ROW
+    function target:AddKeyPicker(idx, cfg)
+        cfg = cfg or {}
+        local lblObj = self:AddLabel(cfg.Text or tostring(idx))
+        return lblObj:AddKeyPicker(idx, cfg)
+    end
+
+    -- 13. ADD PROGRESS BAR
+    function target:AddProgressBar(idx, cfg)
+        if type(idx) == "table" then cfg = idx; idx = nil end
+        cfg = cfg or {}
+        local text = tostring(cfg.Text or "Progress")
+        local maxV = tonumber(cfg.Max) or 100
+        local val = math.clamp(tonumber(cfg.Value or cfg.Default) or 0, 0, maxV)
+
+        local holder = Utility.Create("Frame", {
+            Name = "ProgressBar",
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -60, 0, 16),
+            BackgroundTransparency = 1,
+            Text = text,
+            Font = Themes.Font,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
+
+        local pctLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 56, 0, 16),
+            Position = UDim2.new(1, -56, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(math.floor((val / math.max(maxV, 1)) * 100)) .. "%",
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(pctLbl, { TextColor3 = "Accent" })
+
+        local track = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 8),
+            Position = UDim2.new(0, 0, 0, 22),
+            ClipsDescendants = true,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(track, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(track, 4)
+
+        local fill = Utility.Create("Frame", {
+            Size = UDim2.new(val / math.max(maxV, 1), 0, 1, 0),
+            ZIndex = 12,
+            Parent = track,
+        })
+        Themes.Register(fill, { BackgroundColor3 = cfg.Color or "Accent" })
+        Utility.Corner(fill, 4)
+
+        local obj = { Value = val, Max = maxV, Holder = holder }
+        function obj:SetValue(v, newMax, customText)
+            if newMax then self.Max = math.max(tonumber(newMax) or 1, 0.001) end
+            self.Value = math.clamp(tonumber(v) or 0, 0, self.Max)
+            local p = self.Value / math.max(self.Max, 0.001)
+            Utility.Tween(fill, 0.22, { Size = UDim2.new(p, 0, 1, 0) })
+            pctLbl.Text = customText or (tostring(math.floor(p * 100 + 0.5)) .. "%")
+            return self
+        end
+        function obj:SetText(s) titleLbl.Text = tostring(s or "") return self end
+        function obj:SetColor(c) fill.BackgroundColor3 = c return self end
+        return obj
+    end
+
+    -- 14. ADD STAT CARD / METRIC
+    function target:AddStatCard(cfg)
+        cfg = cfg or {}
+        local card = Utility.Create("Frame", {
+            Name = "StatCard",
+            Size = UDim2.new(1, 0, 0, 44),
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 7)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.45)
+        Themes.Register(stroke, { Color = "Border" })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.6, 0, 0, 15),
+            Position = UDim2.new(0, 10, 0, 6),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Title or "Metric"),
+            Font = Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextDim" })
+
+        local valLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.65, 0, 0, 18),
+            Position = UDim2.new(0, 10, 0, 21),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Value or "0"),
+            Font = Themes.FontBold,
+            TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(valLbl, { TextColor3 = "Text" })
+
+        local badgeColor = Themes.GetColor(cfg.BadgeColor or "Success")
+        local badge = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -10, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = badgeColor,
+            BackgroundTransparency = 0.82,
+            Text = tostring(cfg.Badge or ""),
+            TextColor3 = badgeColor,
+            Font = Themes.FontBold,
+            TextSize = 10,
+            Visible = (cfg.Badge ~= nil and cfg.Badge ~= ""),
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(badge, 6)
+        Utility.Padding(badge, 0, 8, 0, 8)
+
+        local obj = { Holder = card }
+        function obj:SetValue(v, newBadge, newColor)
+            valLbl.Text = tostring(v)
+            if newBadge ~= nil then
+                badge.Text = tostring(newBadge)
+                badge.Visible = (badge.Text ~= "")
+            end
+            if newColor then
+                local c = Themes.GetColor(newColor)
+                badge.BackgroundColor3 = c
+                badge.TextColor3 = c
+            end
+            return self
+        end
+        return obj
+    end
+
+    -- 15. ADD STATUS BADGE
+    function target:AddBadge(cfg)
+        cfg = cfg or {}
+        local statusColor = Themes.GetColor(cfg.Type or "Success")
+        local row = Utility.Create("Frame", {
+            Name = "StatusBadge",
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local pill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 0, 22),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = statusColor,
+            BackgroundTransparency = 0.84,
+            ZIndex = 11,
+            Parent = row,
+        })
+        Utility.Corner(pill, 11)
+        Utility.Padding(pill, 0, 10, 0, 8)
+        Utility.ListLayout(pill, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+        local dot = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(7, 7),
+            BackgroundColor3 = statusColor,
+            ZIndex = 12,
+            Parent = pill,
+        })
+        Utility.Corner(dot, 4)
+
+        local lbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Text or "Online"),
+            TextColor3 = statusColor,
+            Font = Themes.FontBold,
+            TextSize = 11,
+            ZIndex = 12,
+            Parent = pill,
+        })
+
+        local obj = { Holder = row }
+        function obj:SetStatus(text, kind)
+            lbl.Text = tostring(text)
+            if kind then
+                local c = Themes.GetColor(kind)
+                pill.BackgroundColor3 = c
+                dot.BackgroundColor3 = c
+                lbl.TextColor3 = c
+            end
+            return self
+        end
+        return obj
+    end
+
+    -- 16. ADD SEGMENTED CONTROL (Animated iOS-style Option Switcher)
+    function target:AddSegmented(idx, cfg)
+        if type(idx) == "table" then cfg = idx; idx = cfg.Index or "Segmented" end
+        cfg = cfg or {}
+        local options = cfg.Values or { "Option A", "Option B" }
+        local selected = cfg.Default or options[1]
+        local hasLabel = (cfg.Text ~= nil and cfg.Text ~= "")
+
+        local holder = Utility.Create("Frame", {
+            Name = "Segmented_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, hasLabel and 48 or 30),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        if hasLabel then
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 16),
+                BackgroundTransparency = 1,
+                Text = tostring(cfg.Text),
+                Font = Themes.Font,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextMuted" })
+        end
+
+        local bar = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 28),
+            Position = UDim2.new(0, 0, 0, hasLabel and 19 or 1),
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(bar, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(bar, 7)
+        Utility.Stroke(bar, Themes.GetColor("Border"), 1, 0.4)
+        Utility.Padding(bar, 3, 3, 3, 3)
+
+        local seg = {
+            Type = "Segmented",
+            Index = idx,
+            Value = selected,
+            Values = options,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then table.insert(seg._callbacks, cfg.Callback) end
+
+        local btns = {}
+        local count = math.max(#options, 1)
+
+        local function render()
+            for _, item in ipairs(btns) do
+                local active = (item.Value == seg.Value)
+                Utility.Tween(item.Btn, 0.14, {
+                    BackgroundTransparency = active and 0 or 1,
+                })
+                item.Btn.BackgroundColor3 = Themes.GetColor("Accent")
+                item.Btn.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Themes.GetColor("TextMuted")
+                item.Btn.Font = active and Themes.FontBold or Themes.Font
+            end
+        end
+
+        for i, opt in ipairs(options) do
+            local b = Utility.Create("TextButton", {
+                Size = UDim2.new(1 / count, 0, 1, 0),
+                Position = UDim2.new((i - 1) / count, 0, 0, 0),
+                BackgroundTransparency = 1,
+                Text = tostring(opt),
+                Font = Themes.Font,
+                TextSize = 11,
+                AutoButtonColor = false,
+                ZIndex = 12,
+                Parent = bar,
+            })
+            Utility.Corner(b, 5)
+            table.insert(btns, { Value = opt, Btn = b })
+            b.MouseButton1Click:Connect(function()
+                Utility.PlaySound("Click")
+                seg:SetValue(opt)
+            end)
+        end
+
+        function seg:SetValue(v, silent)
+            self.Value = v
+            render()
+            if not silent then
+                for _, fn in ipairs(self._callbacks) do task.spawn(fn, self.Value) end
+                lib._notifyDependencyUpdate()
+            end
+        end
+        function seg:OnChanged(fn)
+            if type(fn) == "function" then table.insert(self._callbacks, fn) end
+            return self
+        end
+
+        render()
+        registerSearchable(ctx, holder, cfg.Text or idx)
+        if idx then lib.Options[idx] = seg end
+        return seg
+    end
+
+    -- 17. ADD CODE BLOCK (Monospace Snippet with 1-Click Copy)
+    function target:AddCodeBlock(cfg)
+        cfg = cfg or {}
+        local codeText = tostring(cfg.Code or cfg.Text or "")
+        local card = Utility.Create("Frame", {
+            Name = "CodeBlock",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "Background" })
+        Utility.Corner(card, 7)
+        Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+        Utility.Padding(card, 8, 10, 8, 10)
+
+        local copyBtn = Utility.Create("TextButton", {
+            Size = UDim2.fromOffset(48, 20),
+            Position = UDim2.new(1, 0, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            Text = "Copy",
+            Font = Themes.FontBold,
+            TextSize = 10,
+            AutoButtonColor = false,
+            ZIndex = 12,
+            Parent = card,
+        })
+        Themes.Register(copyBtn, { BackgroundColor3 = "SurfaceHover", TextColor3 = "Text" })
+        Utility.Corner(copyBtn, 5)
+
+        local codeLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -56, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Text = codeText,
+            Font = Themes.FontMono,
+            TextSize = 11,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(codeLbl, { TextColor3 = "Info" })
+
+        copyBtn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            Services.CopyToClipboard(codeLbl.Text)
+            copyBtn.Text = "Copied!"
+            task.delay(1.2, function()
+                if copyBtn and copyBtn.Parent then copyBtn.Text = "Copy" end
+            end)
+        end)
+
+        local obj = { Holder = card }
+        function obj:SetCode(s) codeLbl.Text = tostring(s or "") return self end
+        return obj
+    end
+
+    -- 18. ADD PLAYER CARD & IMAGE CARD
+    function target:AddPlayerCard(player)
+        local plr = player or Players.LocalPlayer
+        local card = Utility.Create("Frame", {
+            Name = "PlayerCard",
+            Size = UDim2.new(1, 0, 0, 48),
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 8)
+        Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.4)
+
+        local avatar = Utility.Create("ImageLabel", {
+            Size = UDim2.fromOffset(34, 34),
+            Position = UDim2.new(0, 8, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+            Image = plr and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=100&h=100") or "",
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(avatar, 17)
+
+        local nameLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -56, 0, 16),
+            Position = UDim2.new(0, 50, 0, 8),
+            BackgroundTransparency = 1,
+            Text = plr and plr.DisplayName or "Player",
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(nameLbl, { TextColor3 = "Text" })
+
+        local subLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -56, 0, 14),
+            Position = UDim2.new(0, 50, 0, 25),
+            BackgroundTransparency = 1,
+            Text = plr and ("@" .. plr.Name .. "  •  ID " .. tostring(plr.UserId)) or "",
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(subLbl, { TextColor3 = "TextDim" })
+
+        return { Holder = card }
+    end
+
+    function target:AddImage(cfg)
+        cfg = cfg or {}
+        local h = tonumber(cfg.Height) or 110
+        local card = Utility.Create("Frame", {
+            Name = "ImageCard",
+            Size = UDim2.new(1, 0, 0, h),
+            ClipsDescendants = true,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 8)
+        Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.4)
+
+        local _, resolved = Icons.Resolve(cfg.Image or cfg.AssetId)
+        local img = Utility.Create("ImageLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Image = resolved or "",
+            ScaleType = cfg.ScaleType or Enum.ScaleType.Crop,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(img, 8)
+        return { Holder = card, Image = img }
+    end
+
+    -- 19. ADD DEPENDENCY BOX (Dynamic Conditional Visibility!)
+    function target:AddDependencyBox()
+        local depFrame = Utility.Create("Frame", {
+            Name = "DependencyBox",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Visible = false,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Utility.ListLayout(depFrame, 6)
+
+        local depBox = {
+            Holder = depFrame,
+            _dependencies = {},
+        }
+
+        function depBox:Update()
+            if #self._dependencies == 0 then
+                depFrame.Visible = true
+                return
+            end
+            local allMet = true
+            for _, rule in ipairs(self._dependencies) do
+                local elem = rule[1]
+                local expected = rule[2]
+                if elem then
+                    local actual = elem.Value
+                    if type(expected) == "function" then
+                        if not expected(actual) then
+                            allMet = false
+                            break
+                        end
+                    elseif actual ~= expected then
+                        allMet = false
+                        break
+                    end
+                end
+            end
+            depFrame.Visible = allMet
+        end
+
+        function depBox:SetupDependencies(rules)
+            self._dependencies = rules or {}
+            self:Update()
+            return self
+        end
+
+        Elements.Attach(depBox, depFrame, ctx)
+        table.insert(lib._dependencyBoxes, depBox)
+        return depBox
+    end
+end
+
+return Elements
