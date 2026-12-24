@@ -4,6 +4,7 @@
 local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
+local Icons = __exium_require("Core/Icons")
 
 local UserInputService = Services.UserInputService
 
@@ -46,21 +47,55 @@ function Popovers.new(screenGui, connMgr)
     return self
 end
 
-function Popovers:Close()
+function Popovers:Close(instant)
     for _, c in ipairs(self._popupConns) do
         pcall(function() c:Disconnect() end)
     end
     table.clear(self._popupConns)
-    if self._current and self._current.Parent then
-        self._current:Destroy()
-    end
+
+    local closingPopup = self._current
     self._current = nil
     self._currentOwner = nil
     self._blocker.Visible = false
+
     if self._onClose then
         local cb = self._onClose
         self._onClose = nil
         pcall(cb)
+    end
+
+    if closingPopup and closingPopup.Parent then
+        if instant then
+            closingPopup:Destroy()
+        else
+            local w = closingPopup.AbsoluteSize.X
+            local isDrop = (closingPopup.Name == "DropdownPopover")
+            if isDrop then
+                closingPopup.ClipsDescendants = true
+                Utility.Tween(closingPopup, 0.16, {
+                    Size = UDim2.fromOffset(w, 0),
+                    BackgroundTransparency = 0.65,
+                }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+                local st = closingPopup:FindFirstChildOfClass("UIStroke")
+                if st then Utility.Tween(st, 0.14, { Transparency = 1 }) end
+                task.delay(0.17, function()
+                    if closingPopup and closingPopup.Parent then
+                        closingPopup:Destroy()
+                    end
+                end)
+            else
+                local sc = closingPopup:FindFirstChildOfClass("UIScale")
+                if sc then
+                    Utility.Tween(sc, 0.14, { Scale = 0.92 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+                end
+                Utility.Tween(closingPopup, 0.14, { BackgroundTransparency = 1 })
+                task.delay(0.15, function()
+                    if closingPopup and closingPopup.Parent then
+                        closingPopup:Destroy()
+                    end
+                end)
+            end
+        end
     end
 end
 
@@ -94,10 +129,10 @@ end
 -- ============================================================================
 function Popovers:OpenDropdown(owner, anchorFrame, opts)
     if self:IsOpenFor(owner) then
-        self:Close()
+        self:Close(false)
         return
     end
-    self:Close()
+    self:Close(true)
 
     local values = opts.Values or {}
     local isMulti = opts.Multi == true
@@ -119,18 +154,25 @@ function Popovers:OpenDropdown(owner, anchorFrame, opts)
 
     local popup = Utility.Create("Frame", {
         Name = "DropdownPopover",
-        Size = UDim2.fromOffset(width, totalH),
-        BackgroundTransparency = 0.02,
+        Size = UDim2.fromOffset(width, 0),
+        BackgroundTransparency = 0.35,
         ClipsDescendants = true,
         ZIndex = 146,
         Parent = self._layer,
     })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 8)
-    local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
+    local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.85)
     Themes.Register(stroke, { Color = "BorderStrong" })
     self._current = popup
     self:_positionPopup(popup, anchorFrame, width, totalH)
+
+    -- Smooth animated dropdown reveal
+    Utility.Tween(popup, 0.24, {
+        Size = UDim2.fromOffset(width, totalH),
+        BackgroundTransparency = 0.02,
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    Utility.Tween(stroke, 0.22, { Transparency = 0.35 })
 
     local searchQuery = ""
     local scrollY = 0
@@ -214,21 +256,16 @@ function Popovers:_renderDropdownRows(popup, opts, query)
             })
             Utility.Corner(row, 6)
 
-            local check = Utility.Create("TextLabel", {
-                Size = UDim2.fromOffset(18, 26),
-                Position = UDim2.new(0, 6, 0, 0),
-                BackgroundTransparency = 1,
-                Text = selected and "✓" or "",
-                TextColor3 = Themes.GetColor("Accent"),
-                Font = Themes.FontBold,
-                TextSize = 12,
-                ZIndex = 149,
-                Parent = row,
-            })
+            local check = Icons.Create(row, "check", 12, Themes.GetColor("Accent"), 149)
+            if check then
+                check.Position = UDim2.new(0, 8, 0.5, 0)
+                check.AnchorPoint = Vector2.new(0, 0.5)
+                check.ImageTransparency = selected and 0 or 1
+            end
 
             local lbl = Utility.Create("TextLabel", {
-                Size = UDim2.new(1, -28, 1, 0),
-                Position = UDim2.new(0, 24, 0, 0),
+                Size = UDim2.new(1, -30, 1, 0),
+                Position = UDim2.new(0, 26, 0, 0),
                 BackgroundTransparency = 1,
                 Text = strVal,
                 TextColor3 = selected and Themes.GetColor("Text") or Themes.GetColor("TextMuted"),
@@ -255,13 +292,15 @@ function Popovers:_renderDropdownRows(popup, opts, query)
                 opts.OnSelect(val)
                 if isMulti then
                     local nowSel = opts.IsSelected(val)
-                    check.Text = nowSel and "✓" or ""
+                    if check then
+                        Utility.Tween(check, 0.12, { ImageTransparency = nowSel and 0 or 1 })
+                    end
                     lbl.TextColor3 = nowSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
                     lbl.Font = nowSel and Themes.FontBold or Themes.Font
                     row.BackgroundColor3 = nowSel and Themes.GetColor("Accent") or Themes.GetColor("SurfaceHover")
                     row.BackgroundTransparency = nowSel and 0.80 or 1
                 else
-                    self:Close()
+                    self:Close(false)
                 end
             end)
         end
@@ -313,12 +352,15 @@ function Popovers:OpenColorPicker(owner, anchorFrame, opts)
     local popup = Utility.Create("Frame", {
         Name = "ColorPickerPopover",
         Size = UDim2.fromOffset(width, height),
-        BackgroundTransparency = 0.02,
+        BackgroundTransparency = 0.35,
         ZIndex = 146,
         Parent = self._layer,
     })
+    local cpScale = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 10)
+    Utility.Tween(cpScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.2, { BackgroundTransparency = 0.02 })
     local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
     Themes.Register(stroke, { Color = "BorderStrong" })
     self._current = popup
@@ -667,12 +709,15 @@ function Popovers:OpenKeybindMenu(owner, anchorFrame, currentMode, onSelect)
     local popup = Utility.Create("Frame", {
         Name = "KeybindModePopover",
         Size = UDim2.fromOffset(width, height),
-        BackgroundTransparency = 0.02,
+        BackgroundTransparency = 0.35,
         ZIndex = 146,
         Parent = self._layer,
     })
+    local kbScale = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 8)
+    Utility.Tween(kbScale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.18, { BackgroundTransparency = 0.02 })
     Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
     Utility.Padding(popup, 5, 5, 5, 5)
     Utility.ListLayout(popup, 2)

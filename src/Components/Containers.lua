@@ -68,18 +68,12 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(titleLbl, { TextColor3 = "Text" })
 
-    local chevron = Utility.Create("TextLabel", {
-        Size = UDim2.fromOffset(18, 18),
-        Position = UDim2.new(1, -24, 0.5, 0),
-        AnchorPoint = Vector2.new(0, 0.5),
-        BackgroundTransparency = 1,
-        Text = "▾",
-        Font = Themes.FontBold,
-        TextSize = 11,
-        ZIndex = 8,
-        Parent = header,
-    })
-    Themes.Register(chevron, { TextColor3 = "TextDim" })
+    local chevron = Icons.Create(header, "chevron-down", 14, Themes.GetColor("TextDim"), 8)
+    if chevron then
+        chevron.Position = UDim2.new(1, -18, 0.5, 0)
+        chevron.AnchorPoint = Vector2.new(0.5, 0.5)
+        Themes.Register(chevron, { ImageColor3 = "TextDim" })
+    end
 
     local sep = Utility.Create("Frame", {
         Size = UDim2.new(1, -20, 0, 1),
@@ -91,24 +85,90 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(sep, { BackgroundColor3 = "Border" })
 
-    local content = Utility.Create("Frame", {
-        Name = "Content",
+    -- Animated clip container for buttery-smooth collapse/expand
+    local contentClip = Utility.Create("Frame", {
+        Name = "ContentClip",
         Size = UDim2.new(1, 0, 0, 0),
         Position = UDim2.new(0, 0, 0, 35),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
+        ClipsDescendants = true,
         ZIndex = 7,
         Parent = card,
     })
+
+    local content = Utility.Create("Frame", {
+        Name = "Content",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        ZIndex = 7,
+        Parent = contentClip,
+    })
     Utility.Padding(content, 8, 11, 11, 11)
-    Utility.ListLayout(content, 6)
+    local contentLayout = Utility.ListLayout(content, 6)
 
     local collapsed = false
+    local animToken = 0
+
+    local function applyCollapse(state, animate)
+        collapsed = (state == true)
+        animToken += 1
+        local myToken = animToken
+
+        if chevron then
+            Utility.Tween(chevron, animate and 0.24 or 0, { Rotation = collapsed and -90 or 0 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        end
+
+        if not animate then
+            if collapsed then
+                contentClip.AutomaticSize = Enum.AutomaticSize.None
+                contentClip.Size = UDim2.new(1, 0, 0, 0)
+                contentClip.Visible = false
+                sep.BackgroundTransparency = 1
+            else
+                contentClip.Visible = true
+                contentClip.AutomaticSize = Enum.AutomaticSize.Y
+                contentClip.Size = UDim2.new(1, 0, 0, 0)
+                sep.BackgroundTransparency = 0.55
+            end
+            return
+        end
+
+        if collapsed then
+            local curH = math.max(contentClip.AbsoluteSize.Y, content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
+            contentClip.AutomaticSize = Enum.AutomaticSize.None
+            contentClip.Size = UDim2.new(1, 0, 0, curH)
+            Utility.Tween(sep, 0.18, { BackgroundTransparency = 1 })
+            local tw = Utility.Tween(contentClip, 0.26, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            if tw then
+                tw.Completed:Connect(function()
+                    if animToken == myToken and collapsed then
+                        contentClip.Visible = false
+                    end
+                end)
+            end
+        else
+            contentClip.Visible = true
+            local targetH = math.max(content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
+            contentClip.AutomaticSize = Enum.AutomaticSize.None
+            contentClip.Size = UDim2.new(1, 0, 0, 0)
+            Utility.Tween(sep, 0.2, { BackgroundTransparency = 0.55 })
+            local tw = Utility.Tween(contentClip, 0.28, { Size = UDim2.new(1, 0, 0, targetH) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            if tw then
+                tw.Completed:Connect(function()
+                    if animToken == myToken and not collapsed then
+                        contentClip.Size = UDim2.new(1, 0, 0, 0)
+                        contentClip.AutomaticSize = Enum.AutomaticSize.Y
+                    end
+                end)
+            end
+        end
+    end
+
     header.MouseButton1Click:Connect(function()
-        collapsed = not collapsed
-        content.Visible = not collapsed
-        sep.Visible = not collapsed
-        Utility.Tween(chevron, 0.16, { Rotation = collapsed and -90 or 0 })
+        Utility.PlaySound("Click")
+        applyCollapse(not collapsed, true)
     end)
 
     local groupbox = {
@@ -124,11 +184,8 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     }
     Elements.Attach(groupbox, content, subCtx)
 
-    function groupbox:SetCollapsed(b)
-        collapsed = (b == true)
-        content.Visible = not collapsed
-        sep.Visible = not collapsed
-        chevron.Rotation = collapsed and -90 or 0
+    function groupbox:SetCollapsed(b, animate)
+        applyCollapse(b == true, animate ~= false)
         return self
     end
 
@@ -509,33 +566,43 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    local function makeChromeBtn(symbol, order, hoverColorToken, tooltipText, onClick)
+    local function makeChromeBtn(iconName, order, hoverColorToken, tooltipText, onClick)
         local b = Utility.Create("TextButton", {
             Size = UDim2.fromOffset(26, 26),
             LayoutOrder = order,
             BackgroundTransparency = 0.65,
-            Text = symbol,
-            Font = Themes.FontBold,
-            TextSize = 12,
+            Text = "",
             AutoButtonColor = false,
             ZIndex = 6,
             Parent = controlsRight,
         })
-        Themes.Register(b, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+        Themes.Register(b, { BackgroundColor3 = "SurfaceHover" })
         Utility.Corner(b, 6)
+
+        local ic = Icons.Create(b, iconName, 13, Themes.GetColor("TextMuted"), 7)
+        if ic then
+            ic.Position = UDim2.fromScale(0.5, 0.5)
+            ic.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(ic, { ImageColor3 = "TextMuted" })
+        end
+
         b.MouseEnter:Connect(function()
-            Utility.Tween(b, 0.12, {
+            Utility.Tween(b, 0.14, {
                 BackgroundTransparency = 0.1,
                 BackgroundColor3 = Themes.GetColor(hoverColorToken or "SurfaceHover"),
-                TextColor3 = Color3.fromRGB(255, 255, 255),
             })
+            if ic then
+                Utility.Tween(ic, 0.14, { ImageColor3 = Color3.fromRGB(255, 255, 255) })
+            end
         end)
         b.MouseLeave:Connect(function()
-            Utility.Tween(b, 0.12, {
+            Utility.Tween(b, 0.14, {
                 BackgroundTransparency = 0.65,
                 BackgroundColor3 = Themes.GetColor("SurfaceHover"),
-                TextColor3 = Themes.GetColor("TextMuted"),
             })
+            if ic then
+                Utility.Tween(ic, 0.14, { ImageColor3 = Themes.GetColor("TextMuted") })
+            end
         end)
         b.MouseButton1Click:Connect(function()
             Utility.PlaySound("Click")
@@ -596,9 +663,11 @@ function Containers.CreateWindow(library, opts)
     Utility.Padding(tabList, 10, 8, 10, 8)
     Utility.ListLayout(tabList, 4)
 
-    -- Bottom User Profile Card in Sidebar
+    -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName)
+    local sidebarDisplayLabel = nil
     if showProfile then
         local lp = Players.LocalPlayer
+        local siteUser = opts.SiteUsername or (getgenv and getgenv().ExiumUsername) or (lp and lp.DisplayName) or "User"
         local prof = Utility.Create("Frame", {
             Name = "UserProfile",
             Size = UDim2.new(1, -1, 0, profileH),
@@ -633,7 +702,7 @@ function Containers.CreateWindow(library, opts)
             Size = UDim2.new(1, -52, 0, 15),
             Position = UDim2.new(0, 46, 0, 12),
             BackgroundTransparency = 1,
-            Text = lp and lp.DisplayName or "User",
+            Text = tostring(siteUser),
             Font = Themes.FontBold,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -642,6 +711,7 @@ function Containers.CreateWindow(library, opts)
             Parent = prof,
         })
         Themes.Register(disp, { TextColor3 = "Text" })
+        sidebarDisplayLabel = disp
 
         local uname = Utility.Create("TextLabel", {
             Size = UDim2.new(1, -52, 0, 13),
@@ -669,20 +739,23 @@ function Containers.CreateWindow(library, opts)
         Parent = body,
     })
 
-    -- Resize Grip Handle (Bottom-Right)
+    -- Resize Grip Handle (Bottom-Right PNG icon)
     if resizable then
         local grip = Utility.Create("TextButton", {
             Name = "ResizeGrip",
             Size = UDim2.fromOffset(18, 18),
             Position = UDim2.new(1, -18, 1, -18),
             BackgroundTransparency = 1,
-            Text = "◢",
-            Font = Themes.Font,
-            TextSize = 11,
+            Text = "",
             ZIndex = 20,
             Parent = main,
         })
-        Themes.Register(grip, { TextColor3 = "TextDim" })
+        local gripIcon = Icons.Create(grip, "resize", 12, Themes.GetColor("TextDim"), 21)
+        if gripIcon then
+            gripIcon.Position = UDim2.fromScale(0.5, 0.5)
+            gripIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(gripIcon, { ImageColor3 = "TextDim" })
+        end
         Utility.MakeResizable(grip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr)
     end
 
@@ -830,12 +903,15 @@ function Containers.CreateWindow(library, opts)
         Themes.Register(btnLbl, { TextColor3 = "TextMuted" })
 
         -- Tab Page (Scrollable Dual-Column Layout + Optional Full-Width Header Slot)
+        -- NOTE: UIPadding is placed on pageContainer (NOT ScrollingFrame) so cards stay 100% centered
         local page = Utility.Create("ScrollingFrame", {
             Name = "Page_" .. name,
             Size = UDim2.fromScale(1, 1),
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
             ScrollBarThickness = 3,
+            ScrollBarImageTransparency = 0.25,
+            VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             Visible = false,
@@ -843,7 +919,6 @@ function Containers.CreateWindow(library, opts)
             Parent = pagesHolder,
         })
         Themes.Register(page, { ScrollBarImageColor3 = "Accent" })
-        Utility.Padding(page, 12, 12, 14, 12)
 
         local pageContainer = Utility.Create("Frame", {
             Size = UDim2.new(1, 0, 0, 0),
@@ -852,6 +927,7 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = page,
         })
+        Utility.Padding(pageContainer, 12, 14, 16, 14)
         Utility.ListLayout(pageContainer, 10)
 
         -- Optional Full-width top container
@@ -1001,16 +1077,22 @@ function Containers.CreateWindow(library, opts)
 
     function window:SetTitle(s) titleLbl.Text = tostring(s or "") return self end
     function window:SetFooter(s) footerLbl.Text = tostring(s or "") return self end
+    function window:SetSiteUsername(s)
+        if sidebarDisplayLabel and s and tostring(s) ~= "" then
+            sidebarDisplayLabel.Text = tostring(s)
+        end
+        return self
+    end
     function window:Dialog(cfg) return library:Dialog(cfg) end
 
-    -- Wire Chrome Buttons
-    makeChromeBtn("⌘", 2, "Accent", "Command Palette (Ctrl+K)", function()
+    -- Wire Chrome Buttons (Real PNG Icons)
+    makeChromeBtn("command", 2, "Accent", "Command Palette (Ctrl+K)", function()
         if library._overlays then library._overlays:OpenCommandPalette() end
     end)
-    makeChromeBtn("−", 3, "SurfaceHover", "Minimize Window", function()
+    makeChromeBtn("minus", 3, "SurfaceHover", "Minimize Window", function()
         window:SetMinimized(not window.Minimized)
     end)
-    makeChromeBtn("✕", 4, "Danger", "Hide Menu", function()
+    makeChromeBtn("x", 4, "Danger", "Hide Menu", function()
         window:Hide()
     end)
 

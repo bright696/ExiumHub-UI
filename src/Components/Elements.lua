@@ -9,6 +9,73 @@ local Icons = __exium_require("Core/Icons")
 local UserInputService = Services.UserInputService
 local Players = Services.Players
 local Teams = Services.Teams
+local RunService = Services.RunService
+local HttpService = Services.HttpService
+
+-- Default active ExiumHub supported games catalog for Game Showcase Marquee
+local DEFAULT_EXIUM_GAMES = {
+    { id = "bloxstrike",          name = "Bloxstrike",              placeId = 114234929420007 },
+    { id = "rochess",             name = "RoChess!",                placeId = 130878180532794 },
+    { id = "loottoforge",         name = "Loot to Forge",           placeId = 118805555015549 },
+    { id = "castforfish",         name = "Cast for Fish",           placeId = 131424283721618 },
+    { id = "voxelwars",           name = "Voxel Wars",              placeId = 78884249003161 },
+    { id = "snipeforanimals",     name = "Snipe for Animals",       placeId = 134649509355224 },
+    { id = "coldwar",             name = "Cold War",                placeId = 13687899540, universeId = 4750561026 },
+    { id = "rideapet",            name = "Ride a Pet",              placeId = 124216119978534 },
+    { id = "stealanegg",          name = "Steal an Egg",            placeId = 107778070777162 },
+    { id = "murderarena",         name = "Murder Arena",            universeId = 10755048940 },
+    { id = "fearlesscontract",    name = "Fearless Contract",       universeId = 10768266283 },
+    { id = "shovelthesnow",       name = "Shovel the Snow",         universeId = 10774468452 },
+    { id = "unboxingsimulator",   name = "Unboxing Simulator",      universeId = 1091907805 },
+    { id = "animepixellegends",   name = "Anime Pixel Legends",     placeId = 127888232241302, universeId = 10774764208 },
+    { id = "throwaneggintospace", name = "Throw An Egg Into Space", placeId = 128516664027669, universeId = 10775691788 },
+}
+
+local function formatCountdown(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local days = math.floor(sec / 86400)
+    local hours = math.floor((sec % 86400) / 3600)
+    local mins = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if days > 0 then
+        return string.format("%dd %02dh %02dm %02ds", days, hours, mins, s)
+    end
+    return string.format("%02dh %02dm %02ds", hours, mins, s)
+end
+
+local function httpRequestJson(method, url, bodyTable)
+    local reqFn = (type(request) == "function" and request)
+        or (type(http_request) == "function" and http_request)
+        or (type(syn) == "table" and type(syn.request) == "function" and syn.request)
+    if reqFn then
+        local payload = {
+            Url = url,
+            Method = method or "GET",
+            Headers = { ["Content-Type"] = "application/json" },
+        }
+        if bodyTable then
+            payload.Body = HttpService:JSONEncode(bodyTable)
+        end
+        local ok, res = pcall(reqFn, payload)
+        if ok and type(res) == "table" and type(res.Body) == "string" then
+            local decOk, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
+            if decOk and type(data) == "table" then
+                return true, data
+            end
+        end
+        return false, nil
+    end
+    if method == "GET" then
+        local ok, raw = pcall(function() return game:HttpGet(url) end)
+        if ok and type(raw) == "string" then
+            local decOk, data = pcall(HttpService.JSONDecode, HttpService, raw)
+            if decOk and type(data) == "table" then
+                return true, data
+            end
+        end
+    end
+    return false, nil
+end
 
 local Elements = {}
 
@@ -367,17 +434,12 @@ function Elements.Attach(target, containerFrame, ctx)
                 Parent = row,
             })
             Utility.Corner(track, 5)
-            checkMark = Utility.Create("TextLabel", {
-                Size = UDim2.fromScale(1, 1),
-                BackgroundTransparency = 1,
-                Text = "✓",
-                TextColor3 = Color3.fromRGB(255, 255, 255),
-                Font = Themes.FontBold,
-                TextSize = 11,
-                TextTransparency = value and 0 or 1,
-                ZIndex = 12,
-                Parent = track,
-            })
+            checkMark = Icons.Create(track, "check", 11, Color3.fromRGB(255, 255, 255), 12)
+            if checkMark then
+                checkMark.Position = UDim2.fromScale(0.5, 0.5)
+                checkMark.AnchorPoint = Vector2.new(0.5, 0.5)
+                checkMark.ImageTransparency = value and 0 or 1
+            end
         else
             track = Utility.Create("Frame", {
                 Size = UDim2.fromOffset(34, 18),
@@ -451,7 +513,7 @@ function Elements.Attach(target, containerFrame, ctx)
             trackStroke.Transparency = toggle.Value and 0.15 or 0.35
 
             if checkboxStyle and checkMark then
-                Utility.Tween(checkMark, dur, { TextTransparency = toggle.Value and 0 or 1 })
+                Utility.Tween(checkMark, dur, { ImageTransparency = toggle.Value and 0 or 1 })
             elseif knob then
                 Utility.Tween(knob, dur, {
                     Position = toggle.Value and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
@@ -1048,17 +1110,12 @@ function Elements.Attach(target, containerFrame, ctx)
         })
         Themes.Register(valLbl, { TextColor3 = "Text" })
 
-        local chevron = Utility.Create("TextLabel", {
-            Size = UDim2.fromOffset(20, 28),
-            Position = UDim2.new(1, -24, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "▾",
-            Font = Themes.FontBold,
-            TextSize = 12,
-            ZIndex = 12,
-            Parent = btn,
-        })
-        Themes.Register(chevron, { TextColor3 = "TextMuted" })
+        local chevron = Icons.Create(btn, "chevron-down", 13, Themes.GetColor("TextMuted"), 12)
+        if chevron then
+            chevron.Position = UDim2.new(1, -14, 0.5, 0)
+            chevron.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(chevron, { ImageColor3 = "TextMuted" })
+        end
 
         local dropdown = {
             Type = "Dropdown",
@@ -1744,7 +1801,7 @@ function Elements.Attach(target, containerFrame, ctx)
     function target:AddProgressBar(idx, cfg)
         if type(idx) == "table" then cfg = idx; idx = nil end
         cfg = cfg or {}
-        local text = tostring(cfg.Text or "Progress")
+        local text = tostring(cfg.Text or idx or "Progress")
         local maxV = tonumber(cfg.Max) or 100
         local val = math.clamp(tonumber(cfg.Value or cfg.Default) or 0, 0, maxV)
 
@@ -2246,6 +2303,605 @@ function Elements.Attach(target, containerFrame, ctx)
         Elements.Attach(depBox, depFrame, ctx)
         table.insert(lib._dependencyBoxes, depBox)
         return depBox
+    end
+
+    -- 20. ADD GAME SHOWCASE MARQUEE (Right-to-Left Infinite Active Games Carousel!)
+    function target:AddGameShowcase(cfg)
+        cfg = cfg or {}
+        local games = (type(cfg.Games) == "table" and #cfg.Games > 0) and cfg.Games or DEFAULT_EXIUM_GAMES
+        local speed = tonumber(cfg.Speed) or 42 -- pixels per second right -> left
+        local cardW = tonumber(cfg.CardWidth) or 112
+        local cardH = tonumber(cfg.CardHeight) or 106
+        local gap = 8
+
+        local wrapper = Utility.Create("Frame", {
+            Name = "GameShowcase",
+            Size = UDim2.new(1, 0, 0, cardH + 26),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local headerRow = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 18),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = wrapper,
+        })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -110, 1, 0),
+            Position = UDim2.new(0, 2, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Title or ("Supported Games (" .. tostring(#games) .. " Active)")),
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = headerRow,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
+
+        local hintLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 108, 1, 0),
+            Position = UDim2.new(1, -108, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "Hover to pause",
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = headerRow,
+        })
+        Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+
+        local viewport = Utility.Create("Frame", {
+            Name = "MarqueeViewport",
+            Size = UDim2.new(1, 0, 0, cardH + 4),
+            Position = UDim2.new(0, 0, 0, 22),
+            BackgroundTransparency = 1,
+            ClipsDescendants = true,
+            ZIndex = 11,
+            Parent = wrapper,
+        })
+
+        local setWidth = #games * (cardW + gap)
+        local track = Utility.Create("Frame", {
+            Name = "MarqueeTrack",
+            Size = UDim2.new(0, setWidth * 2, 1, 0),
+            Position = UDim2.new(0, 0, 0, 0),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = viewport,
+        })
+
+        local statusBadgesById = {}
+
+        local function buildTile(gameInfo, idxOffset)
+            local tile = Utility.Create("Frame", {
+                Name = "GameTile_" .. tostring(gameInfo.id or idxOffset),
+                Size = UDim2.fromOffset(cardW, cardH),
+                Position = UDim2.fromOffset(idxOffset * (cardW + gap), 2),
+                ClipsDescendants = true,
+                ZIndex = 12,
+                Parent = track,
+            })
+            Themes.Register(tile, { BackgroundColor3 = "InputBackground" })
+            Utility.Corner(tile, 8)
+            local tStroke = Utility.Stroke(tile, Themes.GetColor("Border"), 1, 0.35)
+            Themes.Register(tStroke, { Color = "Border" })
+
+            local thumbUrl = gameInfo.image
+            if not thumbUrl then
+                if gameInfo.universeId then
+                    thumbUrl = "rbxthumb://type=GameIcon&id=" .. tostring(gameInfo.universeId) .. "&w=150&h=150"
+                elseif gameInfo.placeId then
+                    thumbUrl = "rbxthumb://type=Asset&id=" .. tostring(gameInfo.placeId) .. "&w=150&h=150"
+                else
+                    thumbUrl = ""
+                end
+            end
+
+            local img = Utility.Create("ImageLabel", {
+                Size = UDim2.new(1, 0, 0, cardH - 26),
+                Position = UDim2.new(0, 0, 0, 0),
+                BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+                Image = thumbUrl,
+                ScaleType = Enum.ScaleType.Crop,
+                ZIndex = 12,
+                Parent = tile,
+            })
+            Utility.Corner(img, 8)
+
+            -- Status pill top-right
+            local stPill = Utility.Create("Frame", {
+                Size = UDim2.new(0, 0, 0, 15),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Position = UDim2.new(1, -5, 0, 5),
+                AnchorPoint = Vector2.new(1, 0),
+                BackgroundColor3 = Color3.fromRGB(9, 11, 16),
+                BackgroundTransparency = 0.22,
+                ZIndex = 14,
+                Parent = tile,
+            })
+            Utility.Corner(stPill, 5)
+            Utility.Padding(stPill, 0, 5, 0, 5)
+            Utility.ListLayout(stPill, 3, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+            local dot = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(5, 5),
+                BackgroundColor3 = Themes.GetColor("Success"),
+                ZIndex = 15,
+                Parent = stPill,
+            })
+            Utility.Corner(dot, 3)
+
+            local stTxt = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundTransparency = 1,
+                Text = tostring(gameInfo.status or "ACTIVE"),
+                TextColor3 = Themes.GetColor("Success"),
+                Font = Themes.FontBold,
+                TextSize = 8,
+                ZIndex = 15,
+                Parent = stPill,
+            })
+
+            if gameInfo.id then
+                statusBadgesById[gameInfo.id] = statusBadgesById[gameInfo.id] or {}
+                table.insert(statusBadgesById[gameInfo.id], { Dot = dot, Label = stTxt })
+            end
+
+            -- Game Name footer
+            local nameLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -10, 0, 22),
+                Position = UDim2.new(0, 5, 1, -24),
+                BackgroundTransparency = 1,
+                Text = tostring(gameInfo.name or "Game"),
+                Font = Themes.FontBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 13,
+                Parent = tile,
+            })
+            Themes.Register(nameLbl, { TextColor3 = "Text" })
+        end
+
+        -- Build two consecutive copies for seamless infinite right-to-left loop
+        for copyIdx = 0, 1 do
+            for i, g in ipairs(games) do
+                buildTile(g, copyIdx * #games + (i - 1))
+            end
+        end
+
+        local paused = false
+        viewport.MouseEnter:Connect(function() paused = true end)
+        viewport.MouseLeave:Connect(function() paused = false end)
+
+        local offset = 0
+        local conn = RunService.RenderStepped:Connect(function(dt)
+            if not wrapper or not wrapper.Parent or lib.Unloaded then return end
+            if paused or not wrapper.Visible then return end
+            offset = (offset + speed * dt) % math.max(setWidth, 1)
+            track.Position = UDim2.fromOffset(-math.floor(offset), 0)
+        end)
+        lib._connMgr:Add(conn)
+
+        -- Optional ONE-TIME status fetch from ExiumHub backend
+        if cfg.FetchStatuses ~= false then
+            local statusUrl = cfg.StatusUrl or "https://exium-hub.vercel.app/api/games/status"
+            task.spawn(function()
+                local ok, data = httpRequestJson("GET", statusUrl)
+                if ok and type(data) == "table" and type(data.statuses) == "table" then
+                    for gameId, rawStatus in pairs(data.statuses) do
+                        local list = statusBadgesById[gameId]
+                        if list then
+                            local st = string.upper(tostring(type(rawStatus) == "table" and rawStatus.status or rawStatus))
+                            local col = Themes.GetColor("Success")
+                            if st:find("MAINT") or st:find("PATCH") or st:find("UPDATE") then
+                                col = Themes.GetColor("Warning")
+                            elseif st:find("DOWN") or st:find("OFF") then
+                                col = Themes.GetColor("Danger")
+                            end
+                            for _, entry in ipairs(list) do
+                                if entry.Dot and entry.Dot.Parent then
+                                    entry.Dot.BackgroundColor3 = col
+                                    entry.Label.TextColor3 = col
+                                    entry.Label.Text = st
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+
+        return { Holder = wrapper }
+    end
+
+    -- 21. ADD DISCORD INVITE BUTTON (Blurple Branded Card + 1-Click Copy + Toast)
+    function target:AddDiscordButton(cfg)
+        cfg = cfg or {}
+        local invite = tostring(cfg.Invite or "https://discord.gg/EPd3t39G4m")
+        local title = tostring(cfg.Title or "Join ExiumHub Discord")
+        local subtitle = tostring(cfg.Subtitle or invite:gsub("https?://", ""))
+        local blurple = Color3.fromRGB(88, 101, 242)
+        local blurpleDark = Color3.fromRGB(71, 82, 196)
+
+        local btn = Utility.Create("TextButton", {
+            Name = "DiscordButton",
+            Size = UDim2.new(1, 0, 0, 44),
+            BackgroundColor3 = blurple,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Utility.Corner(btn, 8)
+        Utility.Gradient(btn, blurple, blurpleDark, 35)
+        local stroke = Utility.Stroke(btn, Color3.fromRGB(255, 255, 255), 1, 0.72)
+
+        local iconBadge = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(28, 28),
+            Position = UDim2.new(0, 9, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.84,
+            ZIndex = 11,
+            Parent = btn,
+        })
+        Utility.Corner(iconBadge, 7)
+        local dIcon = Icons.Create(iconBadge, cfg.Icon or "discord", 15, Color3.fromRGB(255, 255, 255), 12)
+        if dIcon then
+            dIcon.Position = UDim2.fromScale(0.5, 0.5)
+            dIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -124, 0, 16),
+            Position = UDim2.new(0, 46, 0, 7),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = btn,
+        })
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -124, 0, 14),
+            Position = UDim2.new(0, 46, 0, 24),
+            BackgroundTransparency = 1,
+            Text = subtitle,
+            TextColor3 = Color3.fromRGB(224, 231, 255),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = btn,
+        })
+
+        local copyPill = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(70, 24),
+            Position = UDim2.new(1, -9, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.84,
+            ZIndex = 11,
+            Parent = btn,
+        })
+        Utility.Corner(copyPill, 6)
+        local cIcon = Icons.Create(copyPill, "copy", 11, Color3.fromRGB(255, 255, 255), 12)
+        if cIcon then
+            cIcon.Position = UDim2.new(0, 8, 0.5, 0)
+            cIcon.AnchorPoint = Vector2.new(0, 0.5)
+        end
+        local copyLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -24, 1, 0),
+            Position = UDim2.new(0, 22, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "Copy",
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Font = Themes.FontBold,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 12,
+            Parent = copyPill,
+        })
+
+        btn.MouseEnter:Connect(function()
+            Utility.Tween(stroke, 0.14, { Transparency = 0.35 })
+            Utility.Tween(copyPill, 0.14, { BackgroundTransparency = 0.72 })
+        end)
+        btn.MouseLeave:Connect(function()
+            Utility.Tween(stroke, 0.14, { Transparency = 0.72 })
+            Utility.Tween(copyPill, 0.14, { BackgroundTransparency = 0.84 })
+        end)
+        btn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            Services.CopyToClipboard(invite)
+            copyLbl.Text = "Copied!"
+            lib:Notify({
+                Title = "Discord Invite Copied",
+                Description = "Copied <b>" .. invite .. "</b> to your clipboard!",
+                Type = "Success",
+                Icon = "discord",
+                Time = 3.5,
+            })
+            task.delay(1.8, function()
+                if copyLbl and copyLbl.Parent then copyLbl.Text = "Copy" end
+            end)
+        end)
+
+        registerSearchable(ctx, btn, title .. " discord")
+        return { Holder = btn }
+    end
+
+    -- 22. ADD EXIUM ACCOUNT & KEY COUNTDOWN CARD (One-Time Fetch + Local Countdown)
+    function target:AddExiumAccountCard(cfg)
+        cfg = cfg or {}
+        local plr = Players.LocalPlayer
+        local totalDuration = tonumber(cfg.TotalSeconds) or 86400 -- 24h standard key window
+
+        local card = Utility.Create("Frame", {
+            Name = "ExiumAccountCard",
+            Size = UDim2.new(1, 0, 0, 102),
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 9)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        -- Top section: Avatar + Website Username + Roblox Handle + Status Pill
+        local avatar = Utility.Create("ImageLabel", {
+            Size = UDim2.fromOffset(36, 36),
+            Position = UDim2.new(0, 10, 0, 10),
+            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+            Image = plr and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=100&h=100") or "",
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(avatar, 18)
+        Utility.Stroke(avatar, Themes.GetColor("Accent"), 1.3, 0.35)
+
+        local siteUserLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -135, 0, 17),
+            Position = UDim2.new(0, 54, 0, 10),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.SiteUsername or (getgenv and getgenv().ExiumUsername) or (plr and plr.DisplayName) or "Exium User"),
+            Font = Themes.FontBold,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(siteUserLbl, { TextColor3 = "Text" })
+
+        local subUserLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -135, 0, 14),
+            Position = UDim2.new(0, 54, 0, 28),
+            BackgroundTransparency = 1,
+            Text = "Site Account  •  @" .. (plr and plr.Name or "player"),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(subUserLbl, { TextColor3 = "TextDim" })
+
+        local statusPill = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -10, 0, 14),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundColor3 = Themes.GetColor("Success"),
+            BackgroundTransparency = 0.82,
+            Text = "CHECKING",
+            TextColor3 = Themes.GetColor("Success"),
+            Font = Themes.FontBold,
+            TextSize = 9,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(statusPill, 6)
+        Utility.Padding(statusPill, 0, 8, 0, 8)
+
+        -- Divider inside card
+        local innerSep = Utility.Create("Frame", {
+            Size = UDim2.new(1, -20, 0, 1),
+            Position = UDim2.new(0, 10, 0, 54),
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0.55,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(innerSep, { BackgroundColor3 = "Border" })
+
+        -- Key Remaining Row
+        local keyIcon = Icons.Create(card, "clock", 13, Themes.GetColor("Accent"), 11)
+        if keyIcon then
+            keyIcon.Position = UDim2.new(0, 10, 0, 64)
+            Themes.Register(keyIcon, { ImageColor3 = "Accent" })
+        end
+
+        local keyTitle = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.5, 0, 0, 16),
+            Position = UDim2.new(0, 28, 0, 62),
+            BackgroundTransparency = 1,
+            Text = "Key Remaining",
+            Font = Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(keyTitle, { TextColor3 = "TextMuted" })
+
+        local timerLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.5, -10, 0, 16),
+            Position = UDim2.new(0.5, 0, 0, 62),
+            BackgroundTransparency = 1,
+            Text = "--h --m --s",
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(timerLbl, { TextColor3 = "Accent" })
+
+        local progTrack = Utility.Create("Frame", {
+            Size = UDim2.new(1, -20, 0, 6),
+            Position = UDim2.new(0, 10, 0, 85),
+            ClipsDescendants = true,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(progTrack, { BackgroundColor3 = "SurfaceHover" })
+        Utility.Corner(progTrack, 3)
+
+        local progFill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            ZIndex = 12,
+            Parent = progTrack,
+        })
+        Themes.Register(progFill, { BackgroundColor3 = "Accent" })
+        Utility.Corner(progFill, 3)
+
+        local remainingAtFetch = nil
+        local fetchedAt = os.clock()
+        local isLifetime = false
+
+        local function setStatus(label, colorToken)
+            local c = Themes.GetColor(colorToken)
+            statusPill.Text = label
+            statusPill.BackgroundColor3 = c
+            statusPill.TextColor3 = c
+        end
+
+        local function renderCountdown()
+            if isLifetime then
+                timerLbl.Text = "Lifetime Access"
+                setStatus("LIFETIME", "Accent")
+                Utility.Tween(progFill, 0.25, { Size = UDim2.new(1, 0, 1, 0) })
+                return
+            end
+            if remainingAtFetch == nil then
+                timerLbl.Text = "No Active Key"
+                setStatus("GUEST", "Warning")
+                progFill.Size = UDim2.new(0, 0, 1, 0)
+                return
+            end
+            local elapsed = math.floor(os.clock() - fetchedAt)
+            local left = math.max(0, remainingAtFetch - elapsed)
+            timerLbl.Text = formatCountdown(left)
+            local pct = math.clamp(left / math.max(totalDuration, 1), 0, 1)
+            progFill.Size = UDim2.new(pct, 0, 1, 0)
+            if left <= 0 then
+                setStatus("EXPIRED", "Danger")
+            elseif left <= 3600 then
+                setStatus("EXPIRING", "Warning")
+            else
+                setStatus("ACTIVE", "Success")
+            end
+        end
+
+        local accountObj = { Holder = card }
+
+        function accountObj:SetAccountInfo(siteUsername, remainingSec, totalSec)
+            if siteUsername and tostring(siteUsername) ~= "" then
+                siteUserLbl.Text = tostring(siteUsername)
+                if ctx.Window and ctx.Window.SetSiteUsername then
+                    ctx.Window:SetSiteUsername(siteUsername)
+                end
+            end
+            if totalSec and tonumber(totalSec) then
+                totalDuration = math.max(tonumber(totalSec), 1)
+            end
+            if remainingSec == "lifetime" or remainingSec == math.huge then
+                isLifetime = true
+                remainingAtFetch = nil
+            elseif tonumber(remainingSec) then
+                isLifetime = false
+                remainingAtFetch = math.max(0, math.floor(tonumber(remainingSec)))
+                fetchedAt = os.clock()
+            end
+            renderCountdown()
+            return self
+        end
+
+        -- ONE-TIME initial data fetch (zero repeated API calls afterwards)
+        task.spawn(function()
+            local preRem = cfg.RemainingSeconds or (getgenv and getgenv().ExiumRemainingSeconds)
+            local preUser = cfg.SiteUsername or (getgenv and getgenv().ExiumUsername)
+
+            if preRem ~= nil then
+                accountObj:SetAccountInfo(preUser, preRem, totalDuration)
+            elseif cfg.FetchOnce ~= false then
+                local savedKey = cfg.Key
+                    or (getgenv and getgenv().ExiumKey)
+                    or Services.FS.Read("ExiumHub/key.txt")
+                if type(savedKey) == "string" then
+                    savedKey = savedKey:gsub("%s+", "")
+                end
+
+                if savedKey and savedKey ~= "" then
+                    local hwid = ""
+                    if type(gethwid) == "function" then
+                        local okH, valH = pcall(gethwid)
+                        if okH and valH then hwid = tostring(valH) end
+                    end
+                    if hwid == "" then
+                        pcall(function()
+                            hwid = tostring(game:GetService("RbxAnalyticsService"):GetClientId())
+                        end)
+                    end
+
+                    local validateUrl = cfg.ValidateUrl or "https://exium-hub.vercel.app/api/access/validate"
+                    local ok, data = httpRequestJson("POST", validateUrl, {
+                        key = savedKey,
+                        hwid = hwid,
+                    })
+                    if ok and type(data) == "table" and data.valid == true then
+                        local uname = data.username or data.nickname or data.siteUsername or preUser
+                        if data.remainingSeconds ~= nil then
+                            accountObj:SetAccountInfo(uname, tonumber(data.remainingSeconds), totalDuration)
+                        else
+                            accountObj:SetAccountInfo(uname, "lifetime")
+                        end
+                    elseif cfg.DemoSeconds then
+                        accountObj:SetAccountInfo(preUser, cfg.DemoSeconds, totalDuration)
+                    else
+                        renderCountdown()
+                    end
+                elseif cfg.DemoSeconds then
+                    accountObj:SetAccountInfo(preUser, cfg.DemoSeconds, totalDuration)
+                else
+                    renderCountdown()
+                end
+            else
+                renderCountdown()
+            end
+
+            -- Pure local 1-second countdown loop (no network requests!)
+            while card and card.Parent and not lib.Unloaded do
+                renderCountdown()
+                task.wait(1)
+            end
+        end)
+
+        return accountObj
     end
 end
 

@@ -473,26 +473,34 @@ function Utility.MakeDraggable(handle, target, connMgr, onMoved)
     local dragging = false
     local dragInput = nil
     local dragStart = nil
-    local startPos = nil
+    local startAbsX = 0
+    local startAbsY = 0
 
     local function update(input)
         local delta = input.Position - dragStart
         local vp = Utility.GetViewportSize()
         local absSize = target.AbsoluteSize
-        local newX = startPos.X.Offset + delta.X
-        local newY = startPos.Y.Offset + delta.Y
-        -- Soft clamp so header always stays reachable on screen
-        local minX = -absSize.X + 80
-        local maxX = vp.X - 80
-        local minY = 0
-        local maxY = vp.Y - 40
-        if target.AnchorPoint.X > 0 then
-            minX = absSize.X * target.AnchorPoint.X - absSize.X + 80
-            maxX = vp.X - 80 + absSize.X * target.AnchorPoint.X
+        local rawX = startAbsX + delta.X
+        local rawY = startAbsY + delta.Y
+
+        -- Small floating widgets (like mobile pill/watermark) stay fully inside viewport;
+        -- large windows keep at least 80px horizontal and header vertically reachable.
+        local minX, maxX, minY, maxY
+        if absSize.X <= 260 and absSize.Y <= 120 then
+            minX = 4
+            maxX = math.max(4, vp.X - absSize.X - 4)
+            minY = 4
+            maxY = math.max(4, vp.Y - absSize.Y - 4)
+        else
+            minX = -absSize.X + 90
+            maxX = vp.X - 90
+            minY = 4
+            maxY = vp.Y - 48
         end
-        newX = math.clamp(newX, minX, maxX)
-        newY = math.clamp(newY, minY, maxY)
-        target.Position = UDim2.new(startPos.X.Scale, newX, startPos.Y.Scale, newY)
+
+        local clampedX = math.clamp(rawX, minX, maxX)
+        local clampedY = math.clamp(rawY, minY, maxY)
+        target.Position = UDim2.fromOffset(math.floor(clampedX + 0.5), math.floor(clampedY + 0.5))
         if onMoved then onMoved(target.Position) end
     end
 
@@ -500,7 +508,11 @@ function Utility.MakeDraggable(handle, target, connMgr, onMoved)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = target.Position
+            local vp = Utility.GetViewportSize()
+            local pos = target.Position
+            -- Convert any Scale + Offset position cleanly to screen pixel coordinates
+            startAbsX = pos.X.Scale * vp.X + pos.X.Offset
+            startAbsY = pos.Y.Scale * vp.Y + pos.Y.Offset
             dragInput = input
             local endedConn
             endedConn = input.Changed:Connect(function()
@@ -982,6 +994,216 @@ Themes.BuiltIn = {
         WindowTransparency = 0,
         CardTransparency = 0,
     },
+    ["Cyberpunk"] = {
+        Background = Color3.fromRGB(11, 8, 20),
+        Surface = Color3.fromRGB(18, 13, 32),
+        SurfaceElevated = Color3.fromRGB(26, 19, 46),
+        SurfaceHover = Color3.fromRGB(38, 28, 66),
+        InputBackground = Color3.fromRGB(14, 10, 26),
+        Border = Color3.fromRGB(70, 48, 112),
+        BorderStrong = Color3.fromRGB(250, 204, 21),
+        Accent = Color3.fromRGB(236, 72, 153),
+        AccentSecondary = Color3.fromRGB(34, 211, 238),
+        Text = Color3.fromRGB(250, 248, 255),
+        TextMuted = Color3.fromRGB(186, 174, 214),
+        TextDim = Color3.fromRGB(128, 114, 162),
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(250, 204, 21),
+        Danger = Color3.fromRGB(244, 63, 94),
+        Info = Color3.fromRGB(34, 211, 238),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Sakura"] = {
+        Background = Color3.fromRGB(18, 12, 18),
+        Surface = Color3.fromRGB(26, 18, 26),
+        SurfaceElevated = Color3.fromRGB(36, 25, 36),
+        SurfaceHover = Color3.fromRGB(50, 34, 50),
+        InputBackground = Color3.fromRGB(22, 15, 22),
+        Border = Color3.fromRGB(82, 54, 78),
+        BorderStrong = Color3.fromRGB(244, 114, 182),
+        Accent = Color3.fromRGB(244, 114, 182),
+        AccentSecondary = Color3.fromRGB(251, 113, 133),
+        Text = Color3.fromRGB(253, 242, 248),
+        TextMuted = Color3.fromRGB(212, 172, 194),
+        TextDim = Color3.fromRGB(154, 116, 138),
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(251, 113, 133),
+        Info = Color3.fromRGB(249, 168, 212),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Tokyo Night"] = {
+        Background = Color3.fromRGB(22, 22, 30),
+        Surface = Color3.fromRGB(26, 27, 38),
+        SurfaceElevated = Color3.fromRGB(36, 40, 59),
+        SurfaceHover = Color3.fromRGB(48, 54, 79),
+        InputBackground = Color3.fromRGB(20, 21, 30),
+        Border = Color3.fromRGB(65, 72, 104),
+        BorderStrong = Color3.fromRGB(122, 162, 247),
+        Accent = Color3.fromRGB(122, 162, 247),
+        AccentSecondary = Color3.fromRGB(187, 154, 247),
+        Text = Color3.fromRGB(192, 202, 245),
+        TextMuted = Color3.fromRGB(154, 165, 206),
+        TextDim = Color3.fromRGB(86, 95, 137),
+        Success = Color3.fromRGB(158, 206, 106),
+        Warning = Color3.fromRGB(224, 175, 104),
+        Danger = Color3.fromRGB(247, 118, 142),
+        Info = Color3.fromRGB(125, 207, 255),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Dracula"] = {
+        Background = Color3.fromRGB(30, 31, 41),
+        Surface = Color3.fromRGB(40, 42, 54),
+        SurfaceElevated = Color3.fromRGB(50, 53, 68),
+        SurfaceHover = Color3.fromRGB(68, 71, 90),
+        InputBackground = Color3.fromRGB(33, 34, 44),
+        Border = Color3.fromRGB(80, 84, 108),
+        BorderStrong = Color3.fromRGB(189, 147, 249),
+        Accent = Color3.fromRGB(189, 147, 249),
+        AccentSecondary = Color3.fromRGB(255, 121, 198),
+        Text = Color3.fromRGB(248, 248, 242),
+        TextMuted = Color3.fromRGB(188, 194, 218),
+        TextDim = Color3.fromRGB(120, 130, 164),
+        Success = Color3.fromRGB(80, 250, 123),
+        Warning = Color3.fromRGB(241, 250, 140),
+        Danger = Color3.fromRGB(255, 85, 85),
+        Info = Color3.fromRGB(139, 233, 253),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Obsidian Gold"] = {
+        Background = Color3.fromRGB(9, 9, 10),
+        Surface = Color3.fromRGB(16, 15, 14),
+        SurfaceElevated = Color3.fromRGB(24, 22, 19),
+        SurfaceHover = Color3.fromRGB(36, 33, 27),
+        InputBackground = Color3.fromRGB(13, 12, 11),
+        Border = Color3.fromRGB(66, 56, 36),
+        BorderStrong = Color3.fromRGB(245, 158, 11),
+        Accent = Color3.fromRGB(245, 158, 11),
+        AccentSecondary = Color3.fromRGB(251, 191, 36),
+        Text = Color3.fromRGB(254, 249, 238),
+        TextMuted = Color3.fromRGB(196, 182, 152),
+        TextDim = Color3.fromRGB(136, 122, 96),
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(244, 63, 94),
+        Info = Color3.fromRGB(252, 211, 77),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Solarized Dark"] = {
+        Background = Color3.fromRGB(0, 35, 45),
+        Surface = Color3.fromRGB(0, 43, 54),
+        SurfaceElevated = Color3.fromRGB(7, 54, 66),
+        SurfaceHover = Color3.fromRGB(16, 72, 86),
+        InputBackground = Color3.fromRGB(0, 38, 48),
+        Border = Color3.fromRGB(30, 88, 102),
+        BorderStrong = Color3.fromRGB(42, 161, 152),
+        Accent = Color3.fromRGB(42, 161, 152),
+        AccentSecondary = Color3.fromRGB(38, 139, 210),
+        Text = Color3.fromRGB(238, 232, 213),
+        TextMuted = Color3.fromRGB(147, 161, 161),
+        TextDim = Color3.fromRGB(101, 123, 131),
+        Success = Color3.fromRGB(133, 153, 0),
+        Warning = Color3.fromRGB(181, 137, 0),
+        Danger = Color3.fromRGB(220, 50, 47),
+        Info = Color3.fromRGB(38, 139, 210),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Oceanic Glass"] = {
+        Background = Color3.fromRGB(8, 20, 28),
+        Surface = Color3.fromRGB(12, 30, 42),
+        SurfaceElevated = Color3.fromRGB(18, 40, 54),
+        SurfaceHover = Color3.fromRGB(26, 56, 74),
+        InputBackground = Color3.fromRGB(10, 24, 34),
+        Border = Color3.fromRGB(92, 168, 198),
+        BorderStrong = Color3.fromRGB(34, 211, 238),
+        Accent = Color3.fromRGB(6, 182, 212),
+        AccentSecondary = Color3.fromRGB(59, 130, 246),
+        Text = Color3.fromRGB(240, 253, 255),
+        TextMuted = Color3.fromRGB(172, 212, 224),
+        TextDim = Color3.fromRGB(118, 160, 176),
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(251, 113, 133),
+        Info = Color3.fromRGB(56, 189, 248),
+        Glass = true,
+        WindowTransparency = 0.22,
+        CardTransparency = 0.28,
+    },
+    ["Rose Glass"] = {
+        Background = Color3.fromRGB(22, 12, 18),
+        Surface = Color3.fromRGB(32, 18, 26),
+        SurfaceElevated = Color3.fromRGB(44, 24, 36),
+        SurfaceHover = Color3.fromRGB(60, 34, 48),
+        InputBackground = Color3.fromRGB(26, 14, 21),
+        Border = Color3.fromRGB(190, 120, 152),
+        BorderStrong = Color3.fromRGB(244, 114, 182),
+        Accent = Color3.fromRGB(236, 72, 153),
+        AccentSecondary = Color3.fromRGB(168, 85, 247),
+        Text = Color3.fromRGB(255, 245, 250),
+        TextMuted = Color3.fromRGB(220, 182, 200),
+        TextDim = Color3.fromRGB(168, 126, 148),
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(251, 113, 133),
+        Info = Color3.fromRGB(244, 114, 182),
+        Glass = true,
+        WindowTransparency = 0.22,
+        CardTransparency = 0.28,
+    },
+    ["Forest"] = {
+        Background = Color3.fromRGB(10, 16, 12),
+        Surface = Color3.fromRGB(16, 25, 19),
+        SurfaceElevated = Color3.fromRGB(22, 34, 26),
+        SurfaceHover = Color3.fromRGB(32, 48, 37),
+        InputBackground = Color3.fromRGB(13, 20, 15),
+        Border = Color3.fromRGB(46, 74, 54),
+        BorderStrong = Color3.fromRGB(74, 222, 128),
+        Accent = Color3.fromRGB(34, 197, 94),
+        AccentSecondary = Color3.fromRGB(16, 185, 129),
+        Text = Color3.fromRGB(240, 253, 244),
+        TextMuted = Color3.fromRGB(162, 196, 172),
+        TextDim = Color3.fromRGB(104, 138, 114),
+        Success = Color3.fromRGB(74, 222, 128),
+        Warning = Color3.fromRGB(250, 204, 21),
+        Danger = Color3.fromRGB(248, 113, 113),
+        Info = Color3.fromRGB(52, 211, 153),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
+    ["Mint Light"] = {
+        Background = Color3.fromRGB(236, 248, 244),
+        Surface = Color3.fromRGB(245, 252, 250),
+        SurfaceElevated = Color3.fromRGB(255, 255, 255),
+        SurfaceHover = Color3.fromRGB(218, 240, 232),
+        InputBackground = Color3.fromRGB(236, 248, 244),
+        Border = Color3.fromRGB(184, 218, 206),
+        BorderStrong = Color3.fromRGB(16, 185, 129),
+        Accent = Color3.fromRGB(16, 185, 129),
+        AccentSecondary = Color3.fromRGB(14, 165, 233),
+        Text = Color3.fromRGB(15, 36, 30),
+        TextMuted = Color3.fromRGB(64, 96, 86),
+        TextDim = Color3.fromRGB(100, 132, 122),
+        Success = Color3.fromRGB(16, 185, 129),
+        Warning = Color3.fromRGB(217, 119, 6),
+        Danger = Color3.fromRGB(225, 29, 72),
+        Info = Color3.fromRGB(2, 132, 199),
+        Glass = false,
+        WindowTransparency = 0,
+        CardTransparency = 0,
+    },
 }
 
 -- Active theme state (mutable copy of "Exium")
@@ -1167,117 +1389,849 @@ end
 -- ============================================================================
 __exium_modules["Core/Icons"] = function()
 -- ExiumHub UI Library | Core/Icons.lua
--- Built-in crisp icon resolver supporting Asset IDs, rbxassetid URLs, and 85+ Lucide icon names
+-- 820+ Verified Lucide Roblox PNG Icon Asset IDs (zero missing glyph boxes)
 
 local Utility = __exium_require("Core/Utility")
 
 local Icons = {}
 
--- Curated Lucide / Roblox crisp vector icons (verified public Lucide-Roblox decals + clean glyph fallbacks)
-Icons.Glyphs = {
-    ["swords"] = "⚔",
-    ["sword"] = "⚔",
-    ["pickaxe"] = "⛏",
-    ["box"] = "▣",
-    ["package"] = "▣",
-    ["eye"] = "◉",
-    ["wind"] = "≈",
-    ["shopping-cart"] = "◈",
-    ["cart"] = "◈",
-    ["settings"] = "⚙",
-    ["cog"] = "⚙",
-    ["zap"] = "⚡",
-    ["bolt"] = "⚡",
-    ["crosshair"] = "⌖",
-    ["target"] = "◎",
-    ["maximize"] = "⛶",
-    ["flame"] = "🔥",
-    ["fire"] = "🔥",
-    ["power"] = "⏻",
-    ["shield"] = "🛡",
-    ["home"] = "⌂",
-    ["user"] = "●",
-    ["users"] = "●●",
-    ["bell"] = "🔔",
-    ["search"] = "⌕",
-    ["palette"] = "◐",
-    ["save"] = "▤",
-    ["folder"] = "▸",
-    ["terminal"] = ">_",
-    ["sparkles"] = "✦",
-    ["star"] = "★",
-    ["heart"] = "♥",
-    ["lock"] = "🔒",
-    ["unlock"] = "🔓",
-    ["globe"] = "⊕",
-    ["compass"] = "❖",
-    ["map"] = "▤",
-    ["sliders"] = "☰",
-    ["cpu"] = "◈",
-    ["database"] = "⛁",
-    ["code"] = "</>",
-    ["wrench"] = "⚒",
-    ["layers"] = "◫",
-    ["gamepad"] = "◈",
-    ["trophy"] = "★",
-    ["crown"] = "♛",
-    ["gift"] = "✦",
-    ["info"] = "i",
-    ["alert-triangle"] = "!",
-    ["warning"] = "!",
-    ["check"] = "✓",
-    ["x"] = "✕",
-    ["plus"] = "+",
-    ["minus"] = "−",
-    ["trash"] = "⌫",
-    ["refresh-cw"] = "↻",
-    ["refresh"] = "↻",
-    ["copy"] = "❐",
-    ["download"] = "↓",
-    ["upload"] = "↑",
-    ["key"] = "⚷",
-    ["keyboard"] = "⌨",
-    ["mouse"] = "◐",
-    ["volume-2"] = "♪",
-    ["sun"] = "☀",
-    ["moon"] = "☾",
-    ["wifi"] = "≈",
-    ["activity"] = "∿",
-    ["bar-chart"] = "▮",
-    ["clock"] = "◷",
-    ["calendar"] = "▦",
-    ["filter"] = "▽",
-    ["bookmark"] = "⚑",
-    ["tag"] = "◆",
-    ["flag"] = "⚑",
-    ["play"] = "▶",
-    ["pause"] = "⏸",
-    ["music"] = "♫",
-    ["camera"] = "◎",
-    ["image"] = "▣",
-    ["file"] = "▤",
-    ["link"] = "∞",
-    ["external-link"] = "↗",
-    ["chevron-down"] = "▾",
-    ["chevron-right"] = "▸",
-    ["chevron-up"] = "▴",
-    ["fish"] = "◈",
-    ["egg"] = "●",
-    ["gem"] = "◆",
-    ["coins"] = "◉",
-    ["rocket"] = "▲",
-    ["ghost"] = "◈",
-    ["skull"] = "☠",
-    ["bot"] = "◈",
+Icons.Assets = {
+    ["accessibility"] = "rbxassetid://10709751939",
+    ["activity"] = "rbxassetid://10709752035",
+    ["air-vent"] = "rbxassetid://10709752131",
+    ["airplay"] = "rbxassetid://10709752254",
+    ["alarm-check"] = "rbxassetid://10709752405",
+    ["alarm-clock"] = "rbxassetid://10709752630",
+    ["alarm-clock-off"] = "rbxassetid://10709752508",
+    ["alarm-minus"] = "rbxassetid://10709752732",
+    ["alarm-plus"] = "rbxassetid://10709752825",
+    ["album"] = "rbxassetid://10709752906",
+    ["alert-circle"] = "rbxassetid://10709752996",
+    ["alert-octagon"] = "rbxassetid://10709753064",
+    ["alert-triangle"] = "rbxassetid://10709753149",
+    ["align-center"] = "rbxassetid://10709753570",
+    ["align-center-horizontal"] = "rbxassetid://10709753272",
+    ["align-center-vertical"] = "rbxassetid://10709753421",
+    ["align-end-horizontal"] = "rbxassetid://10709753692",
+    ["align-end-vertical"] = "rbxassetid://10709753808",
+    ["align-horizontal-distribute-center"] = "rbxassetid://10747779791",
+    ["align-horizontal-distribute-end"] = "rbxassetid://10747784534",
+    ["align-horizontal-distribute-start"] = "rbxassetid://10709754118",
+    ["align-horizontal-justify-center"] = "rbxassetid://10709754204",
+    ["align-horizontal-justify-end"] = "rbxassetid://10709754317",
+    ["align-horizontal-justify-start"] = "rbxassetid://10709754436",
+    ["align-horizontal-space-around"] = "rbxassetid://10709754590",
+    ["align-horizontal-space-between"] = "rbxassetid://10709754749",
+    ["align-justify"] = "rbxassetid://10709759610",
+    ["align-left"] = "rbxassetid://10709759764",
+    ["align-right"] = "rbxassetid://10709759895",
+    ["align-start-horizontal"] = "rbxassetid://10709760051",
+    ["align-start-vertical"] = "rbxassetid://10709760244",
+    ["align-vertical-distribute-center"] = "rbxassetid://10709760351",
+    ["align-vertical-distribute-end"] = "rbxassetid://10709760434",
+    ["align-vertical-distribute-start"] = "rbxassetid://10709760612",
+    ["align-vertical-justify-center"] = "rbxassetid://10709760814",
+    ["align-vertical-justify-end"] = "rbxassetid://10709761003",
+    ["align-vertical-justify-start"] = "rbxassetid://10709761176",
+    ["align-vertical-space-around"] = "rbxassetid://10709761324",
+    ["align-vertical-space-between"] = "rbxassetid://10709761434",
+    ["anchor"] = "rbxassetid://10709761530",
+    ["angry"] = "rbxassetid://10709761629",
+    ["annoyed"] = "rbxassetid://10709761722",
+    ["aperture"] = "rbxassetid://10709761813",
+    ["apple"] = "rbxassetid://10709761889",
+    ["archive"] = "rbxassetid://10709762233",
+    ["archive-restore"] = "rbxassetid://10709762058",
+    ["armchair"] = "rbxassetid://10709762327",
+    ["arrow-big-down"] = "rbxassetid://10747796644",
+    ["arrow-big-left"] = "rbxassetid://10709762574",
+    ["arrow-big-right"] = "rbxassetid://10709762727",
+    ["arrow-big-up"] = "rbxassetid://10709762879",
+    ["arrow-down"] = "rbxassetid://10709767827",
+    ["arrow-down-circle"] = "rbxassetid://10709763034",
+    ["arrow-down-left"] = "rbxassetid://10709767656",
+    ["arrow-down-right"] = "rbxassetid://10709767750",
+    ["arrow-left"] = "rbxassetid://10709768114",
+    ["arrow-left-circle"] = "rbxassetid://10709767936",
+    ["arrow-left-right"] = "rbxassetid://10709768019",
+    ["arrow-right"] = "rbxassetid://10709768347",
+    ["arrow-right-circle"] = "rbxassetid://10709768226",
+    ["arrow-up"] = "rbxassetid://10709768939",
+    ["arrow-up-circle"] = "rbxassetid://10709768432",
+    ["arrow-up-down"] = "rbxassetid://10709768538",
+    ["arrow-up-left"] = "rbxassetid://10709768661",
+    ["arrow-up-right"] = "rbxassetid://10709768787",
+    ["asterisk"] = "rbxassetid://10709769095",
+    ["at-sign"] = "rbxassetid://10709769286",
+    ["award"] = "rbxassetid://10709769406",
+    ["axe"] = "rbxassetid://10709769508",
+    ["axis-3d"] = "rbxassetid://10709769598",
+    ["baby"] = "rbxassetid://10709769732",
+    ["backpack"] = "rbxassetid://10709769841",
+    ["baggage-claim"] = "rbxassetid://10709769935",
+    ["banana"] = "rbxassetid://10709770005",
+    ["banknote"] = "rbxassetid://10709770178",
+    ["bar-chart"] = "rbxassetid://10709773755",
+    ["bar-chart-2"] = "rbxassetid://10709770317",
+    ["bar-chart-3"] = "rbxassetid://10709770431",
+    ["bar-chart-4"] = "rbxassetid://10709770560",
+    ["bar-chart-horizontal"] = "rbxassetid://10709773669",
+    ["barcode"] = "rbxassetid://10747360675",
+    ["baseline"] = "rbxassetid://10709773863",
+    ["bath"] = "rbxassetid://10709773963",
+    ["battery"] = "rbxassetid://10709774640",
+    ["battery-charging"] = "rbxassetid://10709774068",
+    ["battery-full"] = "rbxassetid://10709774206",
+    ["battery-low"] = "rbxassetid://10709774370",
+    ["battery-medium"] = "rbxassetid://10709774513",
+    ["beaker"] = "rbxassetid://10709774756",
+    ["bed"] = "rbxassetid://10709775036",
+    ["bed-double"] = "rbxassetid://10709774864",
+    ["bed-single"] = "rbxassetid://10709774968",
+    ["beer"] = "rbxassetid://10709775167",
+    ["bell"] = "rbxassetid://10709775704",
+    ["bell-minus"] = "rbxassetid://10709775241",
+    ["bell-off"] = "rbxassetid://10709775320",
+    ["bell-plus"] = "rbxassetid://10709775448",
+    ["bell-ring"] = "rbxassetid://10709775560",
+    ["bike"] = "rbxassetid://10709775894",
+    ["binary"] = "rbxassetid://10709776050",
+    ["bitcoin"] = "rbxassetid://10709776126",
+    ["bluetooth"] = "rbxassetid://10709776655",
+    ["bluetooth-connected"] = "rbxassetid://10709776240",
+    ["bluetooth-off"] = "rbxassetid://10709776344",
+    ["bluetooth-searching"] = "rbxassetid://10709776501",
+    ["bold"] = "rbxassetid://10747813908",
+    ["bolt"] = "rbxassetid://10709805727",
+    ["bomb"] = "rbxassetid://10709781460",
+    ["bone"] = "rbxassetid://10709781605",
+    ["book"] = "rbxassetid://10709781824",
+    ["book-open"] = "rbxassetid://10709781717",
+    ["bookmark"] = "rbxassetid://10709782154",
+    ["bookmark-minus"] = "rbxassetid://10709781919",
+    ["bookmark-plus"] = "rbxassetid://10709782044",
+    ["bot"] = "rbxassetid://10709782230",
+    ["box"] = "rbxassetid://10709782497",
+    ["box-select"] = "rbxassetid://10709782342",
+    ["boxes"] = "rbxassetid://10709782582",
+    ["briefcase"] = "rbxassetid://10709782662",
+    ["brush"] = "rbxassetid://10709782758",
+    ["bug"] = "rbxassetid://10709782845",
+    ["building"] = "rbxassetid://10709783051",
+    ["building-2"] = "rbxassetid://10709782939",
+    ["bus"] = "rbxassetid://10709783137",
+    ["cake"] = "rbxassetid://10709783217",
+    ["calculator"] = "rbxassetid://10709783311",
+    ["calendar"] = "rbxassetid://10709789505",
+    ["calendar-check"] = "rbxassetid://10709783474",
+    ["calendar-check-2"] = "rbxassetid://10709783392",
+    ["calendar-clock"] = "rbxassetid://10709783577",
+    ["calendar-days"] = "rbxassetid://10709783673",
+    ["calendar-heart"] = "rbxassetid://10709783835",
+    ["calendar-minus"] = "rbxassetid://10709783959",
+    ["calendar-off"] = "rbxassetid://10709788784",
+    ["calendar-plus"] = "rbxassetid://10709788937",
+    ["calendar-range"] = "rbxassetid://10709789053",
+    ["calendar-search"] = "rbxassetid://10709789200",
+    ["calendar-x"] = "rbxassetid://10709789407",
+    ["calendar-x-2"] = "rbxassetid://10709789329",
+    ["camera"] = "rbxassetid://10709789686",
+    ["camera-off"] = "rbxassetid://10747822677",
+    ["car"] = "rbxassetid://10709789810",
+    ["carrot"] = "rbxassetid://10709789960",
+    ["cart"] = "rbxassetid://10734952479",
+    ["cast"] = "rbxassetid://10709790097",
+    ["charge"] = "rbxassetid://10709790202",
+    ["check"] = "rbxassetid://10709790644",
+    ["check-circle"] = "rbxassetid://10709790387",
+    ["check-circle-2"] = "rbxassetid://10709790298",
+    ["check-square"] = "rbxassetid://10709790537",
+    ["chef-hat"] = "rbxassetid://10709790757",
+    ["cherry"] = "rbxassetid://10709790875",
+    ["chevron-down"] = "rbxassetid://10709790948",
+    ["chevron-first"] = "rbxassetid://10709791015",
+    ["chevron-last"] = "rbxassetid://10709791130",
+    ["chevron-left"] = "rbxassetid://10709791281",
+    ["chevron-right"] = "rbxassetid://10709791437",
+    ["chevron-up"] = "rbxassetid://10709791523",
+    ["chevrons-down"] = "rbxassetid://10709796864",
+    ["chevrons-down-up"] = "rbxassetid://10709791632",
+    ["chevrons-left"] = "rbxassetid://10709797151",
+    ["chevrons-left-right"] = "rbxassetid://10709797006",
+    ["chevrons-right"] = "rbxassetid://10709797382",
+    ["chevrons-right-left"] = "rbxassetid://10709797274",
+    ["chevrons-up"] = "rbxassetid://10709797622",
+    ["chevrons-up-down"] = "rbxassetid://10709797508",
+    ["chrome"] = "rbxassetid://10709797725",
+    ["circle"] = "rbxassetid://10709798174",
+    ["circle-dot"] = "rbxassetid://10709797837",
+    ["circle-ellipsis"] = "rbxassetid://10709797985",
+    ["circle-slashed"] = "rbxassetid://10709798100",
+    ["citrus"] = "rbxassetid://10709798276",
+    ["clapperboard"] = "rbxassetid://10709798350",
+    ["clipboard"] = "rbxassetid://10709799288",
+    ["clipboard-check"] = "rbxassetid://10709798443",
+    ["clipboard-copy"] = "rbxassetid://10709798574",
+    ["clipboard-edit"] = "rbxassetid://10709798682",
+    ["clipboard-list"] = "rbxassetid://10709798792",
+    ["clipboard-signature"] = "rbxassetid://10709798890",
+    ["clipboard-type"] = "rbxassetid://10709798999",
+    ["clipboard-x"] = "rbxassetid://10709799124",
+    ["clock"] = "rbxassetid://10709805144",
+    ["clock-1"] = "rbxassetid://10709799535",
+    ["clock-10"] = "rbxassetid://10709799718",
+    ["clock-11"] = "rbxassetid://10709799818",
+    ["clock-12"] = "rbxassetid://10709799962",
+    ["clock-2"] = "rbxassetid://10709803876",
+    ["clock-3"] = "rbxassetid://10709803989",
+    ["clock-4"] = "rbxassetid://10709804164",
+    ["clock-5"] = "rbxassetid://10709804291",
+    ["clock-6"] = "rbxassetid://10709804435",
+    ["clock-7"] = "rbxassetid://10709804599",
+    ["clock-8"] = "rbxassetid://10709804784",
+    ["clock-9"] = "rbxassetid://10709804996",
+    ["cloud"] = "rbxassetid://10709806740",
+    ["cloud-cog"] = "rbxassetid://10709805262",
+    ["cloud-drizzle"] = "rbxassetid://10709805371",
+    ["cloud-fog"] = "rbxassetid://10709805477",
+    ["cloud-hail"] = "rbxassetid://10709805596",
+    ["cloud-lightning"] = "rbxassetid://10709805727",
+    ["cloud-moon"] = "rbxassetid://10709805942",
+    ["cloud-moon-rain"] = "rbxassetid://10709805838",
+    ["cloud-off"] = "rbxassetid://10709806060",
+    ["cloud-rain"] = "rbxassetid://10709806277",
+    ["cloud-rain-wind"] = "rbxassetid://10709806166",
+    ["cloud-snow"] = "rbxassetid://10709806374",
+    ["cloud-sun"] = "rbxassetid://10709806631",
+    ["cloud-sun-rain"] = "rbxassetid://10709806475",
+    ["cloudy"] = "rbxassetid://10709806859",
+    ["clover"] = "rbxassetid://10709806995",
+    ["code"] = "rbxassetid://10709810463",
+    ["code-2"] = "rbxassetid://10709807111",
+    ["codepen"] = "rbxassetid://10709810534",
+    ["codesandbox"] = "rbxassetid://10709810676",
+    ["coffee"] = "rbxassetid://10709810814",
+    ["cog"] = "rbxassetid://10709810948",
+    ["coins"] = "rbxassetid://10709811110",
+    ["columns"] = "rbxassetid://10709811261",
+    ["command"] = "rbxassetid://10709811365",
+    ["compass"] = "rbxassetid://10709811445",
+    ["component"] = "rbxassetid://10709811595",
+    ["concierge-bell"] = "rbxassetid://10709811706",
+    ["connection"] = "rbxassetid://10747361219",
+    ["contact"] = "rbxassetid://10709811834",
+    ["contrast"] = "rbxassetid://10709811939",
+    ["cookie"] = "rbxassetid://10709812067",
+    ["copy"] = "rbxassetid://10709812159",
+    ["copyleft"] = "rbxassetid://10709812251",
+    ["copyright"] = "rbxassetid://10709812311",
+    ["corner-down-left"] = "rbxassetid://10709812396",
+    ["corner-down-right"] = "rbxassetid://10709812485",
+    ["corner-left-down"] = "rbxassetid://10709812632",
+    ["corner-left-up"] = "rbxassetid://10709812784",
+    ["corner-right-down"] = "rbxassetid://10709812939",
+    ["corner-right-up"] = "rbxassetid://10709813094",
+    ["corner-up-left"] = "rbxassetid://10709813185",
+    ["corner-up-right"] = "rbxassetid://10709813281",
+    ["cpu"] = "rbxassetid://10709813383",
+    ["croissant"] = "rbxassetid://10709818125",
+    ["crop"] = "rbxassetid://10709818245",
+    ["cross"] = "rbxassetid://10709818399",
+    ["crosshair"] = "rbxassetid://10709818534",
+    ["crown"] = "rbxassetid://10709818626",
+    ["cup-soda"] = "rbxassetid://10709818763",
+    ["curly-braces"] = "rbxassetid://10709818847",
+    ["currency"] = "rbxassetid://10709818931",
+    ["database"] = "rbxassetid://10709818996",
+    ["delete"] = "rbxassetid://10709819059",
+    ["diamond"] = "rbxassetid://10709819149",
+    ["dice-1"] = "rbxassetid://10709819266",
+    ["dice-2"] = "rbxassetid://10709819361",
+    ["dice-3"] = "rbxassetid://10709819508",
+    ["dice-4"] = "rbxassetid://10709819670",
+    ["dice-5"] = "rbxassetid://10709819801",
+    ["dice-6"] = "rbxassetid://10709819896",
+    ["dices"] = "rbxassetid://10723343321",
+    ["diff"] = "rbxassetid://10723343416",
+    ["disc"] = "rbxassetid://10723343537",
+    ["discord"] = "rbxassetid://10734888000",
+    ["divide"] = "rbxassetid://10723343805",
+    ["divide-circle"] = "rbxassetid://10723343636",
+    ["divide-square"] = "rbxassetid://10723343737",
+    ["dollar-sign"] = "rbxassetid://10723343958",
+    ["download"] = "rbxassetid://10723344270",
+    ["download-cloud"] = "rbxassetid://10723344088",
+    ["droplet"] = "rbxassetid://10723344432",
+    ["droplets"] = "rbxassetid://10734883356",
+    ["drumstick"] = "rbxassetid://10723344737",
+    ["edit"] = "rbxassetid://10734883598",
+    ["edit-2"] = "rbxassetid://10723344885",
+    ["edit-3"] = "rbxassetid://10723345088",
+    ["egg"] = "rbxassetid://10723345518",
+    ["egg-fried"] = "rbxassetid://10723345347",
+    ["electricity"] = "rbxassetid://10723345749",
+    ["electricity-off"] = "rbxassetid://10723345643",
+    ["equal"] = "rbxassetid://10723345990",
+    ["equal-not"] = "rbxassetid://10723345866",
+    ["eraser"] = "rbxassetid://10723346158",
+    ["euro"] = "rbxassetid://10723346372",
+    ["expand"] = "rbxassetid://10723346553",
+    ["external-link"] = "rbxassetid://10723346684",
+    ["eye"] = "rbxassetid://10723346959",
+    ["eye-off"] = "rbxassetid://10723346871",
+    ["factory"] = "rbxassetid://10723347051",
+    ["fan"] = "rbxassetid://10723354359",
+    ["fast-forward"] = "rbxassetid://10723354521",
+    ["feather"] = "rbxassetid://10723354671",
+    ["figma"] = "rbxassetid://10723354801",
+    ["file"] = "rbxassetid://10723374641",
+    ["file-archive"] = "rbxassetid://10723354921",
+    ["file-audio"] = "rbxassetid://10723355148",
+    ["file-audio-2"] = "rbxassetid://10723355026",
+    ["file-axis-3d"] = "rbxassetid://10723355272",
+    ["file-badge"] = "rbxassetid://10723355622",
+    ["file-badge-2"] = "rbxassetid://10723355451",
+    ["file-bar-chart"] = "rbxassetid://10723355887",
+    ["file-bar-chart-2"] = "rbxassetid://10723355746",
+    ["file-box"] = "rbxassetid://10723355989",
+    ["file-check"] = "rbxassetid://10723356210",
+    ["file-check-2"] = "rbxassetid://10723356100",
+    ["file-clock"] = "rbxassetid://10723356329",
+    ["file-code"] = "rbxassetid://10723356507",
+    ["file-cog"] = "rbxassetid://10723356830",
+    ["file-cog-2"] = "rbxassetid://10723356676",
+    ["file-diff"] = "rbxassetid://10723357039",
+    ["file-digit"] = "rbxassetid://10723357151",
+    ["file-down"] = "rbxassetid://10723357322",
+    ["file-edit"] = "rbxassetid://10723357495",
+    ["file-heart"] = "rbxassetid://10723357637",
+    ["file-image"] = "rbxassetid://10723357790",
+    ["file-input"] = "rbxassetid://10723357933",
+    ["file-json"] = "rbxassetid://10723364435",
+    ["file-json-2"] = "rbxassetid://10723364361",
+    ["file-key"] = "rbxassetid://10723364605",
+    ["file-key-2"] = "rbxassetid://10723364515",
+    ["file-line-chart"] = "rbxassetid://10723364725",
+    ["file-lock"] = "rbxassetid://10723364957",
+    ["file-lock-2"] = "rbxassetid://10723364861",
+    ["file-minus"] = "rbxassetid://10723365254",
+    ["file-minus-2"] = "rbxassetid://10723365086",
+    ["file-output"] = "rbxassetid://10723365457",
+    ["file-pie-chart"] = "rbxassetid://10723365598",
+    ["file-plus"] = "rbxassetid://10723365877",
+    ["file-plus-2"] = "rbxassetid://10723365766",
+    ["file-question"] = "rbxassetid://10723365987",
+    ["file-scan"] = "rbxassetid://10723366167",
+    ["file-search"] = "rbxassetid://10723366550",
+    ["file-search-2"] = "rbxassetid://10723366340",
+    ["file-signature"] = "rbxassetid://10723366741",
+    ["file-spreadsheet"] = "rbxassetid://10723366962",
+    ["file-symlink"] = "rbxassetid://10723367098",
+    ["file-terminal"] = "rbxassetid://10723367244",
+    ["file-text"] = "rbxassetid://10723367380",
+    ["file-type"] = "rbxassetid://10723367606",
+    ["file-type-2"] = "rbxassetid://10723367509",
+    ["file-up"] = "rbxassetid://10723367734",
+    ["file-video"] = "rbxassetid://10723373884",
+    ["file-video-2"] = "rbxassetid://10723367834",
+    ["file-volume"] = "rbxassetid://10723374172",
+    ["file-volume-2"] = "rbxassetid://10723374030",
+    ["file-warning"] = "rbxassetid://10723374276",
+    ["file-x"] = "rbxassetid://10723374544",
+    ["file-x-2"] = "rbxassetid://10723374378",
+    ["files"] = "rbxassetid://10723374759",
+    ["film"] = "rbxassetid://10723374981",
+    ["filter"] = "rbxassetid://10723375128",
+    ["fingerprint"] = "rbxassetid://10723375250",
+    ["fire"] = "rbxassetid://10723376114",
+    ["fish"] = "rbxassetid://10709761530",
+    ["flag"] = "rbxassetid://10723375890",
+    ["flag-off"] = "rbxassetid://10723375443",
+    ["flag-triangle-left"] = "rbxassetid://10723375608",
+    ["flag-triangle-right"] = "rbxassetid://10723375727",
+    ["flame"] = "rbxassetid://10723376114",
+    ["flashlight"] = "rbxassetid://10723376471",
+    ["flashlight-off"] = "rbxassetid://10723376365",
+    ["flask-conical"] = "rbxassetid://10734883986",
+    ["flask-round"] = "rbxassetid://10723376614",
+    ["flip-horizontal"] = "rbxassetid://10723376884",
+    ["flip-horizontal-2"] = "rbxassetid://10723376745",
+    ["flip-vertical"] = "rbxassetid://10723377138",
+    ["flip-vertical-2"] = "rbxassetid://10723377026",
+    ["flower"] = "rbxassetid://10747830374",
+    ["flower-2"] = "rbxassetid://10723377305",
+    ["focus"] = "rbxassetid://10723377537",
+    ["folder"] = "rbxassetid://10723387563",
+    ["folder-archive"] = "rbxassetid://10723384478",
+    ["folder-check"] = "rbxassetid://10723384605",
+    ["folder-clock"] = "rbxassetid://10723384731",
+    ["folder-closed"] = "rbxassetid://10723384893",
+    ["folder-cog"] = "rbxassetid://10723385213",
+    ["folder-cog-2"] = "rbxassetid://10723385036",
+    ["folder-down"] = "rbxassetid://10723385338",
+    ["folder-edit"] = "rbxassetid://10723385445",
+    ["folder-heart"] = "rbxassetid://10723385545",
+    ["folder-input"] = "rbxassetid://10723385721",
+    ["folder-key"] = "rbxassetid://10723385848",
+    ["folder-lock"] = "rbxassetid://10723386005",
+    ["folder-minus"] = "rbxassetid://10723386127",
+    ["folder-open"] = "rbxassetid://10723386277",
+    ["folder-output"] = "rbxassetid://10723386386",
+    ["folder-plus"] = "rbxassetid://10723386531",
+    ["folder-search"] = "rbxassetid://10723386787",
+    ["folder-search-2"] = "rbxassetid://10723386674",
+    ["folder-symlink"] = "rbxassetid://10723386930",
+    ["folder-tree"] = "rbxassetid://10723387085",
+    ["folder-up"] = "rbxassetid://10723387265",
+    ["folder-x"] = "rbxassetid://10723387448",
+    ["folders"] = "rbxassetid://10723387721",
+    ["form-input"] = "rbxassetid://10723387841",
+    ["forward"] = "rbxassetid://10723388016",
+    ["frame"] = "rbxassetid://10723394389",
+    ["framer"] = "rbxassetid://10723394565",
+    ["frown"] = "rbxassetid://10723394681",
+    ["fuel"] = "rbxassetid://10723394846",
+    ["function-square"] = "rbxassetid://10723395041",
+    ["gamepad"] = "rbxassetid://10723395457",
+    ["gamepad-2"] = "rbxassetid://10723395215",
+    ["gauge"] = "rbxassetid://10723395708",
+    ["gavel"] = "rbxassetid://10723395896",
+    ["gem"] = "rbxassetid://10723396000",
+    ["ghost"] = "rbxassetid://10723396107",
+    ["gift"] = "rbxassetid://10723396402",
+    ["gift-card"] = "rbxassetid://10723396225",
+    ["git-branch"] = "rbxassetid://10723396676",
+    ["git-branch-plus"] = "rbxassetid://10723396542",
+    ["git-commit"] = "rbxassetid://10723396812",
+    ["git-compare"] = "rbxassetid://10723396954",
+    ["git-fork"] = "rbxassetid://10723397049",
+    ["git-merge"] = "rbxassetid://10723397165",
+    ["git-pull-request"] = "rbxassetid://10723397431",
+    ["git-pull-request-closed"] = "rbxassetid://10723397268",
+    ["git-pull-request-draft"] = "rbxassetid://10734884302",
+    ["glass"] = "rbxassetid://10723397788",
+    ["glass-2"] = "rbxassetid://10723397529",
+    ["glass-water"] = "rbxassetid://10723397678",
+    ["glasses"] = "rbxassetid://10723397895",
+    ["globe"] = "rbxassetid://10723404337",
+    ["globe-2"] = "rbxassetid://10723398002",
+    ["grab"] = "rbxassetid://10723404472",
+    ["graduation-cap"] = "rbxassetid://10723404691",
+    ["grape"] = "rbxassetid://10723404822",
+    ["grid"] = "rbxassetid://10723404936",
+    ["grip-horizontal"] = "rbxassetid://10723405089",
+    ["grip-vertical"] = "rbxassetid://10723405236",
+    ["hammer"] = "rbxassetid://10723405360",
+    ["hand"] = "rbxassetid://10723405649",
+    ["hand-metal"] = "rbxassetid://10723405508",
+    ["hard-drive"] = "rbxassetid://10723405749",
+    ["hard-hat"] = "rbxassetid://10723405859",
+    ["hash"] = "rbxassetid://10723405975",
+    ["haze"] = "rbxassetid://10723406078",
+    ["headphones"] = "rbxassetid://10723406165",
+    ["heart"] = "rbxassetid://10723406885",
+    ["heart-crack"] = "rbxassetid://10723406299",
+    ["heart-handshake"] = "rbxassetid://10723406480",
+    ["heart-off"] = "rbxassetid://10723406662",
+    ["heart-pulse"] = "rbxassetid://10723406795",
+    ["help-circle"] = "rbxassetid://10723406988",
+    ["hexagon"] = "rbxassetid://10723407092",
+    ["highlighter"] = "rbxassetid://10723407192",
+    ["history"] = "rbxassetid://10723407335",
+    ["home"] = "rbxassetid://10723407389",
+    ["hourglass"] = "rbxassetid://10723407498",
+    ["ice-cream"] = "rbxassetid://10723414308",
+    ["image"] = "rbxassetid://10723415040",
+    ["image-minus"] = "rbxassetid://10723414487",
+    ["image-off"] = "rbxassetid://10723414677",
+    ["image-plus"] = "rbxassetid://10723414827",
+    ["import"] = "rbxassetid://10723415205",
+    ["inbox"] = "rbxassetid://10723415335",
+    ["indent"] = "rbxassetid://10723415494",
+    ["indian-rupee"] = "rbxassetid://10723415642",
+    ["infinity"] = "rbxassetid://10723415766",
+    ["info"] = "rbxassetid://10723415903",
+    ["inspect"] = "rbxassetid://10723416057",
+    ["italic"] = "rbxassetid://10723416195",
+    ["japanese-yen"] = "rbxassetid://10723416363",
+    ["joystick"] = "rbxassetid://10723416527",
+    ["key"] = "rbxassetid://10723416652",
+    ["keyboard"] = "rbxassetid://10723416765",
+    ["lamp"] = "rbxassetid://10723417513",
+    ["lamp-ceiling"] = "rbxassetid://10723416922",
+    ["lamp-desk"] = "rbxassetid://10723417016",
+    ["lamp-floor"] = "rbxassetid://10723417131",
+    ["lamp-wall-down"] = "rbxassetid://10723417240",
+    ["lamp-wall-up"] = "rbxassetid://10723417356",
+    ["landmark"] = "rbxassetid://10723417608",
+    ["languages"] = "rbxassetid://10723417703",
+    ["laptop"] = "rbxassetid://10723423881",
+    ["laptop-2"] = "rbxassetid://10723417797",
+    ["lasso"] = "rbxassetid://10723424235",
+    ["lasso-select"] = "rbxassetid://10723424058",
+    ["laugh"] = "rbxassetid://10723424372",
+    ["layers"] = "rbxassetid://10723424505",
+    ["layout"] = "rbxassetid://10723425376",
+    ["layout-dashboard"] = "rbxassetid://10723424646",
+    ["layout-grid"] = "rbxassetid://10723424838",
+    ["layout-list"] = "rbxassetid://10723424963",
+    ["layout-template"] = "rbxassetid://10723425187",
+    ["leaf"] = "rbxassetid://10723425539",
+    ["library"] = "rbxassetid://10723425615",
+    ["life-buoy"] = "rbxassetid://10723425685",
+    ["lightbulb"] = "rbxassetid://10723425852",
+    ["lightbulb-off"] = "rbxassetid://10723425762",
+    ["line-chart"] = "rbxassetid://10723426393",
+    ["link"] = "rbxassetid://10723426722",
+    ["link-2"] = "rbxassetid://10723426595",
+    ["link-2-off"] = "rbxassetid://10723426513",
+    ["list"] = "rbxassetid://10723433811",
+    ["list-checks"] = "rbxassetid://10734884548",
+    ["list-end"] = "rbxassetid://10723426886",
+    ["list-minus"] = "rbxassetid://10723426986",
+    ["list-music"] = "rbxassetid://10723427081",
+    ["list-ordered"] = "rbxassetid://10723427199",
+    ["list-plus"] = "rbxassetid://10723427334",
+    ["list-start"] = "rbxassetid://10723427494",
+    ["list-video"] = "rbxassetid://10723427619",
+    ["list-x"] = "rbxassetid://10723433655",
+    ["loader"] = "rbxassetid://10723434070",
+    ["loader-2"] = "rbxassetid://10723433935",
+    ["locate"] = "rbxassetid://10723434557",
+    ["locate-fixed"] = "rbxassetid://10723434236",
+    ["locate-off"] = "rbxassetid://10723434379",
+    ["lock"] = "rbxassetid://10723434711",
+    ["log-in"] = "rbxassetid://10723434830",
+    ["log-out"] = "rbxassetid://10723434906",
+    ["luggage"] = "rbxassetid://10723434993",
+    ["magnet"] = "rbxassetid://10723435069",
+    ["mail"] = "rbxassetid://10734885430",
+    ["mail-check"] = "rbxassetid://10723435182",
+    ["mail-minus"] = "rbxassetid://10723435261",
+    ["mail-open"] = "rbxassetid://10723435342",
+    ["mail-plus"] = "rbxassetid://10723435443",
+    ["mail-question"] = "rbxassetid://10723435515",
+    ["mail-search"] = "rbxassetid://10734884739",
+    ["mail-warning"] = "rbxassetid://10734885015",
+    ["mail-x"] = "rbxassetid://10734885247",
+    ["mails"] = "rbxassetid://10734885614",
+    ["map"] = "rbxassetid://10734886202",
+    ["map-pin"] = "rbxassetid://10734886004",
+    ["map-pin-off"] = "rbxassetid://10734885803",
+    ["maximize"] = "rbxassetid://10734886735",
+    ["maximize-2"] = "rbxassetid://10734886496",
+    ["medal"] = "rbxassetid://10734887072",
+    ["megaphone"] = "rbxassetid://10734887454",
+    ["megaphone-off"] = "rbxassetid://10734887311",
+    ["meh"] = "rbxassetid://10734887603",
+    ["menu"] = "rbxassetid://10734887784",
+    ["message-circle"] = "rbxassetid://10734888000",
+    ["message-square"] = "rbxassetid://10734888228",
+    ["mic"] = "rbxassetid://10734888864",
+    ["mic-2"] = "rbxassetid://10734888430",
+    ["mic-off"] = "rbxassetid://10734888646",
+    ["microscope"] = "rbxassetid://10734889106",
+    ["microwave"] = "rbxassetid://10734895076",
+    ["milestone"] = "rbxassetid://10734895310",
+    ["minimize"] = "rbxassetid://10734895698",
+    ["minimize-2"] = "rbxassetid://10734895530",
+    ["minus"] = "rbxassetid://10734896206",
+    ["minus-circle"] = "rbxassetid://10734895856",
+    ["minus-square"] = "rbxassetid://10734896029",
+    ["monitor"] = "rbxassetid://10734896881",
+    ["monitor-off"] = "rbxassetid://10734896360",
+    ["monitor-speaker"] = "rbxassetid://10734896512",
+    ["moon"] = "rbxassetid://10734897102",
+    ["more-horizontal"] = "rbxassetid://10734897250",
+    ["more-vertical"] = "rbxassetid://10734897387",
+    ["mountain"] = "rbxassetid://10734897956",
+    ["mountain-snow"] = "rbxassetid://10734897665",
+    ["mouse"] = "rbxassetid://10734898592",
+    ["mouse-pointer"] = "rbxassetid://10734898476",
+    ["mouse-pointer-2"] = "rbxassetid://10734898194",
+    ["mouse-pointer-click"] = "rbxassetid://10734898355",
+    ["move"] = "rbxassetid://10734900011",
+    ["move-3d"] = "rbxassetid://10734898756",
+    ["move-diagonal"] = "rbxassetid://10734899164",
+    ["move-diagonal-2"] = "rbxassetid://10734898934",
+    ["move-horizontal"] = "rbxassetid://10734899414",
+    ["move-vertical"] = "rbxassetid://10734899821",
+    ["music"] = "rbxassetid://10734905958",
+    ["music-2"] = "rbxassetid://10734900215",
+    ["music-3"] = "rbxassetid://10734905665",
+    ["music-4"] = "rbxassetid://10734905823",
+    ["navigation"] = "rbxassetid://10734906744",
+    ["navigation-2"] = "rbxassetid://10734906332",
+    ["navigation-2-off"] = "rbxassetid://10734906144",
+    ["navigation-off"] = "rbxassetid://10734906580",
+    ["network"] = "rbxassetid://10734906975",
+    ["newspaper"] = "rbxassetid://10734907168",
+    ["octagon"] = "rbxassetid://10734907361",
+    ["option"] = "rbxassetid://10734907649",
+    ["outdent"] = "rbxassetid://10734907933",
+    ["package"] = "rbxassetid://10734909540",
+    ["package-2"] = "rbxassetid://10734908151",
+    ["package-check"] = "rbxassetid://10734908384",
+    ["package-minus"] = "rbxassetid://10734908626",
+    ["package-open"] = "rbxassetid://10734908793",
+    ["package-plus"] = "rbxassetid://10734909016",
+    ["package-search"] = "rbxassetid://10734909196",
+    ["package-x"] = "rbxassetid://10734909375",
+    ["paint-bucket"] = "rbxassetid://10734909847",
+    ["paintbrush"] = "rbxassetid://10734910187",
+    ["paintbrush-2"] = "rbxassetid://10734910030",
+    ["palette"] = "rbxassetid://10734910430",
+    ["palmtree"] = "rbxassetid://10734910680",
+    ["paperclip"] = "rbxassetid://10734910927",
+    ["party-popper"] = "rbxassetid://10734918735",
+    ["pause"] = "rbxassetid://10734919336",
+    ["pause-circle"] = "rbxassetid://10735024209",
+    ["pause-octagon"] = "rbxassetid://10734919143",
+    ["pen-tool"] = "rbxassetid://10734919503",
+    ["pencil"] = "rbxassetid://10734919691",
+    ["percent"] = "rbxassetid://10734919919",
+    ["person-standing"] = "rbxassetid://10734920149",
+    ["phone"] = "rbxassetid://10734921524",
+    ["phone-call"] = "rbxassetid://10734920305",
+    ["phone-forwarded"] = "rbxassetid://10734920508",
+    ["phone-incoming"] = "rbxassetid://10734920694",
+    ["phone-missed"] = "rbxassetid://10734920845",
+    ["phone-off"] = "rbxassetid://10734921077",
+    ["phone-outgoing"] = "rbxassetid://10734921288",
+    ["pickaxe"] = "rbxassetid://10709769508",
+    ["pie-chart"] = "rbxassetid://10734921727",
+    ["piggy-bank"] = "rbxassetid://10734921935",
+    ["pin"] = "rbxassetid://10734922324",
+    ["pin-off"] = "rbxassetid://10734922180",
+    ["pipette"] = "rbxassetid://10734922497",
+    ["pizza"] = "rbxassetid://10734922774",
+    ["plane"] = "rbxassetid://10734922971",
+    ["play"] = "rbxassetid://10734923549",
+    ["play-circle"] = "rbxassetid://10734923214",
+    ["plus"] = "rbxassetid://10734924532",
+    ["plus-circle"] = "rbxassetid://10734923868",
+    ["plus-square"] = "rbxassetid://10734924219",
+    ["podcast"] = "rbxassetid://10734929553",
+    ["pointer"] = "rbxassetid://10734929723",
+    ["pound-sterling"] = "rbxassetid://10734929981",
+    ["power"] = "rbxassetid://10734930466",
+    ["power-off"] = "rbxassetid://10734930257",
+    ["printer"] = "rbxassetid://10734930632",
+    ["puzzle"] = "rbxassetid://10734930886",
+    ["quote"] = "rbxassetid://10734931234",
+    ["radio"] = "rbxassetid://10734931596",
+    ["radio-receiver"] = "rbxassetid://10734931402",
+    ["rectangle-horizontal"] = "rbxassetid://10734931777",
+    ["rectangle-vertical"] = "rbxassetid://10734932081",
+    ["recycle"] = "rbxassetid://10734932295",
+    ["redo"] = "rbxassetid://10734932822",
+    ["redo-2"] = "rbxassetid://10734932586",
+    ["refresh"] = "rbxassetid://10734933222",
+    ["refresh-ccw"] = "rbxassetid://10734933056",
+    ["refresh-cw"] = "rbxassetid://10734933222",
+    ["refrigerator"] = "rbxassetid://10734933465",
+    ["regex"] = "rbxassetid://10734933655",
+    ["repeat"] = "rbxassetid://10734933966",
+    ["repeat-1"] = "rbxassetid://10734933826",
+    ["reply"] = "rbxassetid://10734934252",
+    ["reply-all"] = "rbxassetid://10734934132",
+    ["resize"] = "rbxassetid://10734898934",
+    ["rewind"] = "rbxassetid://10734934347",
+    ["rocket"] = "rbxassetid://10734934585",
+    ["rocking-chair"] = "rbxassetid://10734939942",
+    ["rotate-3d"] = "rbxassetid://10734940107",
+    ["rotate-ccw"] = "rbxassetid://10734940376",
+    ["rotate-cw"] = "rbxassetid://10734940654",
+    ["rss"] = "rbxassetid://10734940825",
+    ["ruler"] = "rbxassetid://10734941018",
+    ["russian-ruble"] = "rbxassetid://10734941199",
+    ["sailboat"] = "rbxassetid://10734941354",
+    ["save"] = "rbxassetid://10734941499",
+    ["scale"] = "rbxassetid://10734941912",
+    ["scale-3d"] = "rbxassetid://10734941739",
+    ["scaling"] = "rbxassetid://10734942072",
+    ["scan"] = "rbxassetid://10734942565",
+    ["scan-face"] = "rbxassetid://10734942198",
+    ["scan-line"] = "rbxassetid://10734942351",
+    ["scissors"] = "rbxassetid://10734942778",
+    ["screen-share"] = "rbxassetid://10734943193",
+    ["screen-share-off"] = "rbxassetid://10734942967",
+    ["scroll"] = "rbxassetid://10734943448",
+    ["search"] = "rbxassetid://10734943674",
+    ["send"] = "rbxassetid://10734943902",
+    ["separator-horizontal"] = "rbxassetid://10734944115",
+    ["separator-vertical"] = "rbxassetid://10734944326",
+    ["server"] = "rbxassetid://10734949856",
+    ["server-cog"] = "rbxassetid://10734944444",
+    ["server-crash"] = "rbxassetid://10734944554",
+    ["server-off"] = "rbxassetid://10734944668",
+    ["settings"] = "rbxassetid://10734950309",
+    ["settings-2"] = "rbxassetid://10734950020",
+    ["share"] = "rbxassetid://10734950813",
+    ["share-2"] = "rbxassetid://10734950553",
+    ["sheet"] = "rbxassetid://10734951038",
+    ["shield"] = "rbxassetid://10734951847",
+    ["shield-alert"] = "rbxassetid://10734951173",
+    ["shield-check"] = "rbxassetid://10734951367",
+    ["shield-close"] = "rbxassetid://10734951535",
+    ["shield-off"] = "rbxassetid://10734951684",
+    ["shirt"] = "rbxassetid://10734952036",
+    ["shopping-bag"] = "rbxassetid://10734952273",
+    ["shopping-cart"] = "rbxassetid://10734952479",
+    ["shovel"] = "rbxassetid://10734952773",
+    ["shower-head"] = "rbxassetid://10734952942",
+    ["shrink"] = "rbxassetid://10734953073",
+    ["shrub"] = "rbxassetid://10734953241",
+    ["shuffle"] = "rbxassetid://10734953451",
+    ["sidebar"] = "rbxassetid://10734954301",
+    ["sidebar-close"] = "rbxassetid://10734953715",
+    ["sidebar-open"] = "rbxassetid://10734954000",
+    ["sigma"] = "rbxassetid://10734954538",
+    ["signal"] = "rbxassetid://10734961133",
+    ["signal-high"] = "rbxassetid://10734954807",
+    ["signal-low"] = "rbxassetid://10734955080",
+    ["signal-medium"] = "rbxassetid://10734955336",
+    ["signal-zero"] = "rbxassetid://10734960878",
+    ["siren"] = "rbxassetid://10734961284",
+    ["skip-back"] = "rbxassetid://10734961526",
+    ["skip-forward"] = "rbxassetid://10734961809",
+    ["skull"] = "rbxassetid://10734962068",
+    ["slack"] = "rbxassetid://10734962339",
+    ["slash"] = "rbxassetid://10734962600",
+    ["slice"] = "rbxassetid://10734963024",
+    ["sliders"] = "rbxassetid://10734963400",
+    ["sliders-horizontal"] = "rbxassetid://10734963191",
+    ["smartphone"] = "rbxassetid://10734963940",
+    ["smartphone-charging"] = "rbxassetid://10734963671",
+    ["smile"] = "rbxassetid://10734964441",
+    ["smile-plus"] = "rbxassetid://10734964188",
+    ["snowflake"] = "rbxassetid://10734964600",
+    ["sofa"] = "rbxassetid://10734964852",
+    ["sort-asc"] = "rbxassetid://10734965115",
+    ["sort-desc"] = "rbxassetid://10734965287",
+    ["sparkles"] = "rbxassetid://10747376349",
+    ["speaker"] = "rbxassetid://10734965419",
+    ["speed"] = "rbxassetid://10723395708",
+    ["sprout"] = "rbxassetid://10734965572",
+    ["square"] = "rbxassetid://10734965702",
+    ["star"] = "rbxassetid://10734966248",
+    ["star-half"] = "rbxassetid://10734965897",
+    ["star-off"] = "rbxassetid://10734966097",
+    ["stethoscope"] = "rbxassetid://10734966384",
+    ["sticker"] = "rbxassetid://10734972234",
+    ["sticky-note"] = "rbxassetid://10734972463",
+    ["stop-circle"] = "rbxassetid://10734972621",
+    ["stretch-horizontal"] = "rbxassetid://10734972862",
+    ["stretch-vertical"] = "rbxassetid://10734973130",
+    ["strikethrough"] = "rbxassetid://10734973290",
+    ["subscript"] = "rbxassetid://10734973457",
+    ["sun"] = "rbxassetid://10734974297",
+    ["sun-dim"] = "rbxassetid://10734973645",
+    ["sun-medium"] = "rbxassetid://10734973778",
+    ["sun-moon"] = "rbxassetid://10734973999",
+    ["sun-snow"] = "rbxassetid://10734974130",
+    ["sunrise"] = "rbxassetid://10734974522",
+    ["sunset"] = "rbxassetid://10734974689",
+    ["superscript"] = "rbxassetid://10734974850",
+    ["swiss-franc"] = "rbxassetid://10734975024",
+    ["switch-camera"] = "rbxassetid://10734975214",
+    ["sword"] = "rbxassetid://10734975486",
+    ["swords"] = "rbxassetid://10734975692",
+    ["syringe"] = "rbxassetid://10734975932",
+    ["table"] = "rbxassetid://10734976230",
+    ["table-2"] = "rbxassetid://10734976097",
+    ["tablet"] = "rbxassetid://10734976394",
+    ["tag"] = "rbxassetid://10734976528",
+    ["tags"] = "rbxassetid://10734976739",
+    ["target"] = "rbxassetid://10734977012",
+    ["tent"] = "rbxassetid://10734981750",
+    ["terminal"] = "rbxassetid://10734982144",
+    ["terminal-square"] = "rbxassetid://10734981995",
+    ["text-cursor"] = "rbxassetid://10734982395",
+    ["text-cursor-input"] = "rbxassetid://10734982297",
+    ["thermometer"] = "rbxassetid://10734983134",
+    ["thermometer-snowflake"] = "rbxassetid://10734982571",
+    ["thermometer-sun"] = "rbxassetid://10734982771",
+    ["thumbs-down"] = "rbxassetid://10734983359",
+    ["thumbs-up"] = "rbxassetid://10734983629",
+    ["ticket"] = "rbxassetid://10734983868",
+    ["timer"] = "rbxassetid://10734984606",
+    ["timer-off"] = "rbxassetid://10734984138",
+    ["timer-reset"] = "rbxassetid://10734984355",
+    ["toggle-left"] = "rbxassetid://10734984834",
+    ["toggle-right"] = "rbxassetid://10734985040",
+    ["tornado"] = "rbxassetid://10734985247",
+    ["toy-brick"] = "rbxassetid://10747361919",
+    ["train"] = "rbxassetid://10747362105",
+    ["trash"] = "rbxassetid://10747362393",
+    ["trash-2"] = "rbxassetid://10747362241",
+    ["tree-deciduous"] = "rbxassetid://10747362534",
+    ["tree-pine"] = "rbxassetid://10747362748",
+    ["trees"] = "rbxassetid://10747363016",
+    ["trending-down"] = "rbxassetid://10747363205",
+    ["trending-up"] = "rbxassetid://10747363465",
+    ["triangle"] = "rbxassetid://10747363621",
+    ["trophy"] = "rbxassetid://10747363809",
+    ["truck"] = "rbxassetid://10747364031",
+    ["tv"] = "rbxassetid://10747364593",
+    ["tv-2"] = "rbxassetid://10747364302",
+    ["type"] = "rbxassetid://10747364761",
+    ["umbrella"] = "rbxassetid://10747364971",
+    ["underline"] = "rbxassetid://10747365191",
+    ["undo"] = "rbxassetid://10747365484",
+    ["undo-2"] = "rbxassetid://10747365359",
+    ["unlink"] = "rbxassetid://10747365771",
+    ["unlink-2"] = "rbxassetid://10747397871",
+    ["unlock"] = "rbxassetid://10747366027",
+    ["upload"] = "rbxassetid://10747366434",
+    ["upload-cloud"] = "rbxassetid://10747366266",
+    ["usb"] = "rbxassetid://10747366606",
+    ["user"] = "rbxassetid://10747373176",
+    ["user-check"] = "rbxassetid://10747371901",
+    ["user-cog"] = "rbxassetid://10747372167",
+    ["user-minus"] = "rbxassetid://10747372346",
+    ["user-plus"] = "rbxassetid://10747372702",
+    ["user-x"] = "rbxassetid://10747372992",
+    ["users"] = "rbxassetid://10747373426",
+    ["utensils"] = "rbxassetid://10747373821",
+    ["utensils-crossed"] = "rbxassetid://10747373629",
+    ["venetian-mask"] = "rbxassetid://10747374003",
+    ["verified"] = "rbxassetid://10747374131",
+    ["vibrate"] = "rbxassetid://10747374489",
+    ["vibrate-off"] = "rbxassetid://10747374269",
+    ["video"] = "rbxassetid://10747374938",
+    ["video-off"] = "rbxassetid://10747374721",
+    ["view"] = "rbxassetid://10747375132",
+    ["voicemail"] = "rbxassetid://10747375281",
+    ["volume"] = "rbxassetid://10747376008",
+    ["volume-1"] = "rbxassetid://10747375450",
+    ["volume-2"] = "rbxassetid://10747375679",
+    ["volume-x"] = "rbxassetid://10747375880",
+    ["wallet"] = "rbxassetid://10747376205",
+    ["wand"] = "rbxassetid://10747376565",
+    ["wand-2"] = "rbxassetid://10747376349",
+    ["warning"] = "rbxassetid://10709753149",
+    ["watch"] = "rbxassetid://10747376722",
+    ["waves"] = "rbxassetid://10747376931",
+    ["webcam"] = "rbxassetid://10747381992",
+    ["wifi"] = "rbxassetid://10747382504",
+    ["wifi-off"] = "rbxassetid://10747382268",
+    ["wind"] = "rbxassetid://10747382750",
+    ["wrap-text"] = "rbxassetid://10747383065",
+    ["wrench"] = "rbxassetid://10747383470",
+    ["x"] = "rbxassetid://10747384394",
+    ["x-circle"] = "rbxassetid://10747383819",
+    ["x-octagon"] = "rbxassetid://10747384037",
+    ["x-square"] = "rbxassetid://10747384217",
+    ["zap"] = "rbxassetid://10709805727",
+    ["zoom-in"] = "rbxassetid://10747384552",
+    ["zoom-out"] = "rbxassetid://10747384679",
 }
-
--- Optional Lucide image map (users can also call Icons.Register(name, assetId) to add custom image assets)
-Icons.Assets = {}
 
 function Icons.Register(name, assetId)
     if type(name) == "string" and assetId then
         local idStr = tostring(assetId)
-        if not idStr:find("rbxassetid://") and tonumber(idStr) then
+        if not idStr:find("rbxassetid://") and not idStr:find("rbxthumb://") and tonumber(idStr) then
             idStr = "rbxassetid://" .. idStr
         end
         Icons.Assets[string.lower(name)] = idStr
@@ -1299,17 +2253,14 @@ function Icons.Resolve(icon)
         return "image", "rbxassetid://" .. str
     end
     local lower = string.lower(str)
+    if lower:sub(1, 7) == "lucide-" then
+        lower = lower:sub(8)
+    end
     if Icons.Assets[lower] then
         return "image", Icons.Assets[lower]
     end
-    if Icons.Glyphs[lower] then
-        return "glyph", Icons.Glyphs[lower]
-    end
-    -- If short custom unicode symbol passed directly
-    if #str <= 4 then
-        return "glyph", str
-    end
-    return "glyph", "◈"
+    -- Safe PNG fallback (sparkles / circle icon)
+    return "image", Icons.Assets["sparkles"] or Icons.Assets["circle"] or "rbxassetid://10734949856"
 end
 
 function Icons.Create(parent, iconInput, size, color, zIndex)
@@ -1317,33 +2268,16 @@ function Icons.Create(parent, iconInput, size, color, zIndex)
     if not kind then return nil end
     size = size or 16
     color = color or Color3.fromRGB(241, 245, 249)
-
-    if kind == "image" then
-        return Utility.Create("ImageLabel", {
-            Name = "Icon",
-            Size = UDim2.fromOffset(size, size),
-            BackgroundTransparency = 1,
-            Image = val,
-            ImageColor3 = color,
-            ScaleType = Enum.ScaleType.Fit,
-            ZIndex = zIndex or 2,
-            Parent = parent,
-        })
-    else
-        return Utility.Create("TextLabel", {
-            Name = "Icon",
-            Size = UDim2.fromOffset(size, size),
-            BackgroundTransparency = 1,
-            Text = val,
-            TextColor3 = color,
-            Font = Enum.Font.GothamBold,
-            TextSize = math.max(size - 2, 11),
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextYAlignment = Enum.TextYAlignment.Center,
-            ZIndex = zIndex or 2,
-            Parent = parent,
-        })
-    end
+    return Utility.Create("ImageLabel", {
+        Name = "Icon",
+        Size = UDim2.fromOffset(size, size),
+        BackgroundTransparency = 1,
+        Image = val,
+        ImageColor3 = color,
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = zIndex or 2,
+        Parent = parent,
+    })
 end
 
 return Icons
@@ -1434,7 +2368,7 @@ function Notifications:Notify(arg1, arg2)
 
     Utility.PlaySound("Notify", 0.18)
 
-    -- Wrapper for smooth slide animation without fighting UIListLayout
+    -- Wrapper animates height smoothly so stacked notifications glide into place
     local wrapper = Utility.Create("Frame", {
         Name = "ToastWrapper",
         Size = UDim2.new(1, 0, 0, 0),
@@ -1450,17 +2384,18 @@ function Notifications:Notify(arg1, arg2)
         Name = "ToastCard",
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        Position = UDim2.new(0, isLeft and -40 or 40, 0, 0),
+        Position = UDim2.new(0, isLeft and -340 or 340, 0, 0),
         BackgroundTransparency = 1,
         ClipsDescendants = true,
         ZIndex = 122,
         Parent = wrapper,
     })
+    local cardScale = Utility.Create("UIScale", { Scale = 0.92, Parent = card })
     Themes.Register(card, {
         BackgroundColor3 = "SurfaceElevated",
     })
     Utility.Corner(card, 10)
-    local cardStroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+    local cardStroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.95)
     Themes.Register(cardStroke, { Color = "Border" })
 
     -- Left vertical status glow bar
@@ -1531,13 +2466,17 @@ function Notifications:Notify(arg1, arg2)
         Position = UDim2.new(1, -18, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5),
         BackgroundTransparency = 1,
-        Text = "✕",
-        Font = Themes.FontBold,
-        TextSize = 11,
+        Text = "",
+        AutoButtonColor = false,
         ZIndex = 125,
         Parent = header,
     })
-    Themes.Register(closeBtn, { TextColor3 = "TextDim" })
+    local closeIc = Icons.Create(closeBtn, "x", 12, Themes.GetColor("TextDim"), 126)
+    if closeIc then
+        closeIc.Position = UDim2.fromScale(0.5, 0.5)
+        closeIc.AnchorPoint = Vector2.new(0.5, 0.5)
+        Themes.Register(closeIc, { ImageColor3 = "TextDim" })
+    end
 
     if desc ~= "" then
         local descLbl = Utility.Create("TextLabel", {
@@ -1618,12 +2557,25 @@ function Notifications:Notify(arg1, arg2)
     dismiss = function()
         if dismissed then return end
         dismissed = true
-        Utility.Tween(card, 0.22, {
-            Position = UDim2.new(0, isLeft and -40 or 40, 0, 0),
+        -- Stage 1: Slide offscreen + scale down + fade
+        Utility.Tween(card, 0.24, {
+            Position = UDim2.new(0, isLeft and -340 or 340, 0, 0),
             BackgroundTransparency = 1,
         }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        Utility.Tween(cardScale, 0.22, { Scale = 0.92 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
         Utility.Tween(cardStroke, 0.2, { Transparency = 1 })
-        task.delay(0.24, function()
+
+        -- Stage 2: Smoothly collapse wrapper height so remaining notifications glide cleanly
+        local curH = math.max(wrapper.AbsoluteSize.Y, card.AbsoluteSize.Y)
+        wrapper.AutomaticSize = Enum.AutomaticSize.None
+        wrapper.ClipsDescendants = true
+        wrapper.Size = UDim2.new(1, 0, 0, curH)
+        task.delay(0.12, function()
+            if wrapper and wrapper.Parent then
+                Utility.Tween(wrapper, 0.22, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+            end
+        end)
+        task.delay(0.36, function()
             if wrapper and wrapper.Parent then
                 wrapper:Destroy()
             end
@@ -1632,23 +2584,27 @@ function Notifications:Notify(arg1, arg2)
 
     closeBtn.MouseButton1Click:Connect(dismiss)
 
-    -- Hover to pause countdown
+    -- Hover to pause countdown + subtle lift highlight
     local hovered = false
     card.MouseEnter:Connect(function()
         hovered = true
-        Utility.Tween(cardStroke, 0.15, { Transparency = 0.05 })
+        Utility.Tween(cardStroke, 0.16, { Transparency = 0.05 })
+        Utility.Tween(cardScale, 0.16, { Scale = 1.015 })
     end)
     card.MouseLeave:Connect(function()
         hovered = false
-        Utility.Tween(cardStroke, 0.15, { Transparency = 0.35 })
+        Utility.Tween(cardStroke, 0.16, { Transparency = 0.35 })
+        Utility.Tween(cardScale, 0.16, { Scale = 1 })
     end)
 
-    -- Slide in
+    -- Multi-stage elastic slide-in + pop animation
     local targetAlpha = Themes.Current.Glass and 0.14 or 0.04
-    Utility.Tween(card, 0.28, {
+    Utility.Tween(card, 0.36, {
         Position = UDim2.new(0, 0, 0, 0),
         BackgroundTransparency = targetAlpha,
-    })
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    Utility.Tween(cardScale, 0.34, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(cardStroke, 0.3, { Transparency = 0.35 })
 
     -- Countdown loop
     if duration > 0 then
@@ -2710,6 +3666,7 @@ __exium_modules["Systems/Popovers"] = function()
 local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
+local Icons = __exium_require("Core/Icons")
 
 local UserInputService = Services.UserInputService
 
@@ -2752,21 +3709,55 @@ function Popovers.new(screenGui, connMgr)
     return self
 end
 
-function Popovers:Close()
+function Popovers:Close(instant)
     for _, c in ipairs(self._popupConns) do
         pcall(function() c:Disconnect() end)
     end
     table.clear(self._popupConns)
-    if self._current and self._current.Parent then
-        self._current:Destroy()
-    end
+
+    local closingPopup = self._current
     self._current = nil
     self._currentOwner = nil
     self._blocker.Visible = false
+
     if self._onClose then
         local cb = self._onClose
         self._onClose = nil
         pcall(cb)
+    end
+
+    if closingPopup and closingPopup.Parent then
+        if instant then
+            closingPopup:Destroy()
+        else
+            local w = closingPopup.AbsoluteSize.X
+            local isDrop = (closingPopup.Name == "DropdownPopover")
+            if isDrop then
+                closingPopup.ClipsDescendants = true
+                Utility.Tween(closingPopup, 0.16, {
+                    Size = UDim2.fromOffset(w, 0),
+                    BackgroundTransparency = 0.65,
+                }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+                local st = closingPopup:FindFirstChildOfClass("UIStroke")
+                if st then Utility.Tween(st, 0.14, { Transparency = 1 }) end
+                task.delay(0.17, function()
+                    if closingPopup and closingPopup.Parent then
+                        closingPopup:Destroy()
+                    end
+                end)
+            else
+                local sc = closingPopup:FindFirstChildOfClass("UIScale")
+                if sc then
+                    Utility.Tween(sc, 0.14, { Scale = 0.92 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+                end
+                Utility.Tween(closingPopup, 0.14, { BackgroundTransparency = 1 })
+                task.delay(0.15, function()
+                    if closingPopup and closingPopup.Parent then
+                        closingPopup:Destroy()
+                    end
+                end)
+            end
+        end
     end
 end
 
@@ -2800,10 +3791,10 @@ end
 -- ============================================================================
 function Popovers:OpenDropdown(owner, anchorFrame, opts)
     if self:IsOpenFor(owner) then
-        self:Close()
+        self:Close(false)
         return
     end
-    self:Close()
+    self:Close(true)
 
     local values = opts.Values or {}
     local isMulti = opts.Multi == true
@@ -2825,18 +3816,25 @@ function Popovers:OpenDropdown(owner, anchorFrame, opts)
 
     local popup = Utility.Create("Frame", {
         Name = "DropdownPopover",
-        Size = UDim2.fromOffset(width, totalH),
-        BackgroundTransparency = 0.02,
+        Size = UDim2.fromOffset(width, 0),
+        BackgroundTransparency = 0.35,
         ClipsDescendants = true,
         ZIndex = 146,
         Parent = self._layer,
     })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 8)
-    local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
+    local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.85)
     Themes.Register(stroke, { Color = "BorderStrong" })
     self._current = popup
     self:_positionPopup(popup, anchorFrame, width, totalH)
+
+    -- Smooth animated dropdown reveal
+    Utility.Tween(popup, 0.24, {
+        Size = UDim2.fromOffset(width, totalH),
+        BackgroundTransparency = 0.02,
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    Utility.Tween(stroke, 0.22, { Transparency = 0.35 })
 
     local searchQuery = ""
     local scrollY = 0
@@ -2920,21 +3918,16 @@ function Popovers:_renderDropdownRows(popup, opts, query)
             })
             Utility.Corner(row, 6)
 
-            local check = Utility.Create("TextLabel", {
-                Size = UDim2.fromOffset(18, 26),
-                Position = UDim2.new(0, 6, 0, 0),
-                BackgroundTransparency = 1,
-                Text = selected and "✓" or "",
-                TextColor3 = Themes.GetColor("Accent"),
-                Font = Themes.FontBold,
-                TextSize = 12,
-                ZIndex = 149,
-                Parent = row,
-            })
+            local check = Icons.Create(row, "check", 12, Themes.GetColor("Accent"), 149)
+            if check then
+                check.Position = UDim2.new(0, 8, 0.5, 0)
+                check.AnchorPoint = Vector2.new(0, 0.5)
+                check.ImageTransparency = selected and 0 or 1
+            end
 
             local lbl = Utility.Create("TextLabel", {
-                Size = UDim2.new(1, -28, 1, 0),
-                Position = UDim2.new(0, 24, 0, 0),
+                Size = UDim2.new(1, -30, 1, 0),
+                Position = UDim2.new(0, 26, 0, 0),
                 BackgroundTransparency = 1,
                 Text = strVal,
                 TextColor3 = selected and Themes.GetColor("Text") or Themes.GetColor("TextMuted"),
@@ -2961,13 +3954,15 @@ function Popovers:_renderDropdownRows(popup, opts, query)
                 opts.OnSelect(val)
                 if isMulti then
                     local nowSel = opts.IsSelected(val)
-                    check.Text = nowSel and "✓" or ""
+                    if check then
+                        Utility.Tween(check, 0.12, { ImageTransparency = nowSel and 0 or 1 })
+                    end
                     lbl.TextColor3 = nowSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
                     lbl.Font = nowSel and Themes.FontBold or Themes.Font
                     row.BackgroundColor3 = nowSel and Themes.GetColor("Accent") or Themes.GetColor("SurfaceHover")
                     row.BackgroundTransparency = nowSel and 0.80 or 1
                 else
-                    self:Close()
+                    self:Close(false)
                 end
             end)
         end
@@ -3019,12 +4014,15 @@ function Popovers:OpenColorPicker(owner, anchorFrame, opts)
     local popup = Utility.Create("Frame", {
         Name = "ColorPickerPopover",
         Size = UDim2.fromOffset(width, height),
-        BackgroundTransparency = 0.02,
+        BackgroundTransparency = 0.35,
         ZIndex = 146,
         Parent = self._layer,
     })
+    local cpScale = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 10)
+    Utility.Tween(cpScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.2, { BackgroundTransparency = 0.02 })
     local stroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
     Themes.Register(stroke, { Color = "BorderStrong" })
     self._current = popup
@@ -3373,12 +4371,15 @@ function Popovers:OpenKeybindMenu(owner, anchorFrame, currentMode, onSelect)
     local popup = Utility.Create("Frame", {
         Name = "KeybindModePopover",
         Size = UDim2.fromOffset(width, height),
-        BackgroundTransparency = 0.02,
+        BackgroundTransparency = 0.35,
         ZIndex = 146,
         Parent = self._layer,
     })
+    local kbScale = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
     Utility.Corner(popup, 8)
+    Utility.Tween(kbScale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.18, { BackgroundTransparency = 0.02 })
     Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
     Utility.Padding(popup, 5, 5, 5, 5)
     Utility.ListLayout(popup, 2)
@@ -3432,6 +4433,73 @@ local Icons = __exium_require("Core/Icons")
 local UserInputService = Services.UserInputService
 local Players = Services.Players
 local Teams = Services.Teams
+local RunService = Services.RunService
+local HttpService = Services.HttpService
+
+-- Default active ExiumHub supported games catalog for Game Showcase Marquee
+local DEFAULT_EXIUM_GAMES = {
+    { id = "bloxstrike",          name = "Bloxstrike",              placeId = 114234929420007 },
+    { id = "rochess",             name = "RoChess!",                placeId = 130878180532794 },
+    { id = "loottoforge",         name = "Loot to Forge",           placeId = 118805555015549 },
+    { id = "castforfish",         name = "Cast for Fish",           placeId = 131424283721618 },
+    { id = "voxelwars",           name = "Voxel Wars",              placeId = 78884249003161 },
+    { id = "snipeforanimals",     name = "Snipe for Animals",       placeId = 134649509355224 },
+    { id = "coldwar",             name = "Cold War",                placeId = 13687899540, universeId = 4750561026 },
+    { id = "rideapet",            name = "Ride a Pet",              placeId = 124216119978534 },
+    { id = "stealanegg",          name = "Steal an Egg",            placeId = 107778070777162 },
+    { id = "murderarena",         name = "Murder Arena",            universeId = 10755048940 },
+    { id = "fearlesscontract",    name = "Fearless Contract",       universeId = 10768266283 },
+    { id = "shovelthesnow",       name = "Shovel the Snow",         universeId = 10774468452 },
+    { id = "unboxingsimulator",   name = "Unboxing Simulator",      universeId = 1091907805 },
+    { id = "animepixellegends",   name = "Anime Pixel Legends",     placeId = 127888232241302, universeId = 10774764208 },
+    { id = "throwaneggintospace", name = "Throw An Egg Into Space", placeId = 128516664027669, universeId = 10775691788 },
+}
+
+local function formatCountdown(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local days = math.floor(sec / 86400)
+    local hours = math.floor((sec % 86400) / 3600)
+    local mins = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if days > 0 then
+        return string.format("%dd %02dh %02dm %02ds", days, hours, mins, s)
+    end
+    return string.format("%02dh %02dm %02ds", hours, mins, s)
+end
+
+local function httpRequestJson(method, url, bodyTable)
+    local reqFn = (type(request) == "function" and request)
+        or (type(http_request) == "function" and http_request)
+        or (type(syn) == "table" and type(syn.request) == "function" and syn.request)
+    if reqFn then
+        local payload = {
+            Url = url,
+            Method = method or "GET",
+            Headers = { ["Content-Type"] = "application/json" },
+        }
+        if bodyTable then
+            payload.Body = HttpService:JSONEncode(bodyTable)
+        end
+        local ok, res = pcall(reqFn, payload)
+        if ok and type(res) == "table" and type(res.Body) == "string" then
+            local decOk, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
+            if decOk and type(data) == "table" then
+                return true, data
+            end
+        end
+        return false, nil
+    end
+    if method == "GET" then
+        local ok, raw = pcall(function() return game:HttpGet(url) end)
+        if ok and type(raw) == "string" then
+            local decOk, data = pcall(HttpService.JSONDecode, HttpService, raw)
+            if decOk and type(data) == "table" then
+                return true, data
+            end
+        end
+    end
+    return false, nil
+end
 
 local Elements = {}
 
@@ -3790,17 +4858,12 @@ function Elements.Attach(target, containerFrame, ctx)
                 Parent = row,
             })
             Utility.Corner(track, 5)
-            checkMark = Utility.Create("TextLabel", {
-                Size = UDim2.fromScale(1, 1),
-                BackgroundTransparency = 1,
-                Text = "✓",
-                TextColor3 = Color3.fromRGB(255, 255, 255),
-                Font = Themes.FontBold,
-                TextSize = 11,
-                TextTransparency = value and 0 or 1,
-                ZIndex = 12,
-                Parent = track,
-            })
+            checkMark = Icons.Create(track, "check", 11, Color3.fromRGB(255, 255, 255), 12)
+            if checkMark then
+                checkMark.Position = UDim2.fromScale(0.5, 0.5)
+                checkMark.AnchorPoint = Vector2.new(0.5, 0.5)
+                checkMark.ImageTransparency = value and 0 or 1
+            end
         else
             track = Utility.Create("Frame", {
                 Size = UDim2.fromOffset(34, 18),
@@ -3874,7 +4937,7 @@ function Elements.Attach(target, containerFrame, ctx)
             trackStroke.Transparency = toggle.Value and 0.15 or 0.35
 
             if checkboxStyle and checkMark then
-                Utility.Tween(checkMark, dur, { TextTransparency = toggle.Value and 0 or 1 })
+                Utility.Tween(checkMark, dur, { ImageTransparency = toggle.Value and 0 or 1 })
             elseif knob then
                 Utility.Tween(knob, dur, {
                     Position = toggle.Value and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
@@ -4471,17 +5534,12 @@ function Elements.Attach(target, containerFrame, ctx)
         })
         Themes.Register(valLbl, { TextColor3 = "Text" })
 
-        local chevron = Utility.Create("TextLabel", {
-            Size = UDim2.fromOffset(20, 28),
-            Position = UDim2.new(1, -24, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "▾",
-            Font = Themes.FontBold,
-            TextSize = 12,
-            ZIndex = 12,
-            Parent = btn,
-        })
-        Themes.Register(chevron, { TextColor3 = "TextMuted" })
+        local chevron = Icons.Create(btn, "chevron-down", 13, Themes.GetColor("TextMuted"), 12)
+        if chevron then
+            chevron.Position = UDim2.new(1, -14, 0.5, 0)
+            chevron.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(chevron, { ImageColor3 = "TextMuted" })
+        end
 
         local dropdown = {
             Type = "Dropdown",
@@ -5167,7 +6225,7 @@ function Elements.Attach(target, containerFrame, ctx)
     function target:AddProgressBar(idx, cfg)
         if type(idx) == "table" then cfg = idx; idx = nil end
         cfg = cfg or {}
-        local text = tostring(cfg.Text or "Progress")
+        local text = tostring(cfg.Text or idx or "Progress")
         local maxV = tonumber(cfg.Max) or 100
         local val = math.clamp(tonumber(cfg.Value or cfg.Default) or 0, 0, maxV)
 
@@ -5670,6 +6728,605 @@ function Elements.Attach(target, containerFrame, ctx)
         table.insert(lib._dependencyBoxes, depBox)
         return depBox
     end
+
+    -- 20. ADD GAME SHOWCASE MARQUEE (Right-to-Left Infinite Active Games Carousel!)
+    function target:AddGameShowcase(cfg)
+        cfg = cfg or {}
+        local games = (type(cfg.Games) == "table" and #cfg.Games > 0) and cfg.Games or DEFAULT_EXIUM_GAMES
+        local speed = tonumber(cfg.Speed) or 42 -- pixels per second right -> left
+        local cardW = tonumber(cfg.CardWidth) or 112
+        local cardH = tonumber(cfg.CardHeight) or 106
+        local gap = 8
+
+        local wrapper = Utility.Create("Frame", {
+            Name = "GameShowcase",
+            Size = UDim2.new(1, 0, 0, cardH + 26),
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+
+        local headerRow = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 18),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = wrapper,
+        })
+
+        local titleLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -110, 1, 0),
+            Position = UDim2.new(0, 2, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.Title or ("Supported Games (" .. tostring(#games) .. " Active)")),
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = headerRow,
+        })
+        Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
+
+        local hintLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 108, 1, 0),
+            Position = UDim2.new(1, -108, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "Hover to pause",
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = headerRow,
+        })
+        Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+
+        local viewport = Utility.Create("Frame", {
+            Name = "MarqueeViewport",
+            Size = UDim2.new(1, 0, 0, cardH + 4),
+            Position = UDim2.new(0, 0, 0, 22),
+            BackgroundTransparency = 1,
+            ClipsDescendants = true,
+            ZIndex = 11,
+            Parent = wrapper,
+        })
+
+        local setWidth = #games * (cardW + gap)
+        local track = Utility.Create("Frame", {
+            Name = "MarqueeTrack",
+            Size = UDim2.new(0, setWidth * 2, 1, 0),
+            Position = UDim2.new(0, 0, 0, 0),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = viewport,
+        })
+
+        local statusBadgesById = {}
+
+        local function buildTile(gameInfo, idxOffset)
+            local tile = Utility.Create("Frame", {
+                Name = "GameTile_" .. tostring(gameInfo.id or idxOffset),
+                Size = UDim2.fromOffset(cardW, cardH),
+                Position = UDim2.fromOffset(idxOffset * (cardW + gap), 2),
+                ClipsDescendants = true,
+                ZIndex = 12,
+                Parent = track,
+            })
+            Themes.Register(tile, { BackgroundColor3 = "InputBackground" })
+            Utility.Corner(tile, 8)
+            local tStroke = Utility.Stroke(tile, Themes.GetColor("Border"), 1, 0.35)
+            Themes.Register(tStroke, { Color = "Border" })
+
+            local thumbUrl = gameInfo.image
+            if not thumbUrl then
+                if gameInfo.universeId then
+                    thumbUrl = "rbxthumb://type=GameIcon&id=" .. tostring(gameInfo.universeId) .. "&w=150&h=150"
+                elseif gameInfo.placeId then
+                    thumbUrl = "rbxthumb://type=Asset&id=" .. tostring(gameInfo.placeId) .. "&w=150&h=150"
+                else
+                    thumbUrl = ""
+                end
+            end
+
+            local img = Utility.Create("ImageLabel", {
+                Size = UDim2.new(1, 0, 0, cardH - 26),
+                Position = UDim2.new(0, 0, 0, 0),
+                BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+                Image = thumbUrl,
+                ScaleType = Enum.ScaleType.Crop,
+                ZIndex = 12,
+                Parent = tile,
+            })
+            Utility.Corner(img, 8)
+
+            -- Status pill top-right
+            local stPill = Utility.Create("Frame", {
+                Size = UDim2.new(0, 0, 0, 15),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Position = UDim2.new(1, -5, 0, 5),
+                AnchorPoint = Vector2.new(1, 0),
+                BackgroundColor3 = Color3.fromRGB(9, 11, 16),
+                BackgroundTransparency = 0.22,
+                ZIndex = 14,
+                Parent = tile,
+            })
+            Utility.Corner(stPill, 5)
+            Utility.Padding(stPill, 0, 5, 0, 5)
+            Utility.ListLayout(stPill, 3, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+            local dot = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(5, 5),
+                BackgroundColor3 = Themes.GetColor("Success"),
+                ZIndex = 15,
+                Parent = stPill,
+            })
+            Utility.Corner(dot, 3)
+
+            local stTxt = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundTransparency = 1,
+                Text = tostring(gameInfo.status or "ACTIVE"),
+                TextColor3 = Themes.GetColor("Success"),
+                Font = Themes.FontBold,
+                TextSize = 8,
+                ZIndex = 15,
+                Parent = stPill,
+            })
+
+            if gameInfo.id then
+                statusBadgesById[gameInfo.id] = statusBadgesById[gameInfo.id] or {}
+                table.insert(statusBadgesById[gameInfo.id], { Dot = dot, Label = stTxt })
+            end
+
+            -- Game Name footer
+            local nameLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -10, 0, 22),
+                Position = UDim2.new(0, 5, 1, -24),
+                BackgroundTransparency = 1,
+                Text = tostring(gameInfo.name or "Game"),
+                Font = Themes.FontBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 13,
+                Parent = tile,
+            })
+            Themes.Register(nameLbl, { TextColor3 = "Text" })
+        end
+
+        -- Build two consecutive copies for seamless infinite right-to-left loop
+        for copyIdx = 0, 1 do
+            for i, g in ipairs(games) do
+                buildTile(g, copyIdx * #games + (i - 1))
+            end
+        end
+
+        local paused = false
+        viewport.MouseEnter:Connect(function() paused = true end)
+        viewport.MouseLeave:Connect(function() paused = false end)
+
+        local offset = 0
+        local conn = RunService.RenderStepped:Connect(function(dt)
+            if not wrapper or not wrapper.Parent or lib.Unloaded then return end
+            if paused or not wrapper.Visible then return end
+            offset = (offset + speed * dt) % math.max(setWidth, 1)
+            track.Position = UDim2.fromOffset(-math.floor(offset), 0)
+        end)
+        lib._connMgr:Add(conn)
+
+        -- Optional ONE-TIME status fetch from ExiumHub backend
+        if cfg.FetchStatuses ~= false then
+            local statusUrl = cfg.StatusUrl or "https://exium-hub.vercel.app/api/games/status"
+            task.spawn(function()
+                local ok, data = httpRequestJson("GET", statusUrl)
+                if ok and type(data) == "table" and type(data.statuses) == "table" then
+                    for gameId, rawStatus in pairs(data.statuses) do
+                        local list = statusBadgesById[gameId]
+                        if list then
+                            local st = string.upper(tostring(type(rawStatus) == "table" and rawStatus.status or rawStatus))
+                            local col = Themes.GetColor("Success")
+                            if st:find("MAINT") or st:find("PATCH") or st:find("UPDATE") then
+                                col = Themes.GetColor("Warning")
+                            elseif st:find("DOWN") or st:find("OFF") then
+                                col = Themes.GetColor("Danger")
+                            end
+                            for _, entry in ipairs(list) do
+                                if entry.Dot and entry.Dot.Parent then
+                                    entry.Dot.BackgroundColor3 = col
+                                    entry.Label.TextColor3 = col
+                                    entry.Label.Text = st
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+
+        return { Holder = wrapper }
+    end
+
+    -- 21. ADD DISCORD INVITE BUTTON (Blurple Branded Card + 1-Click Copy + Toast)
+    function target:AddDiscordButton(cfg)
+        cfg = cfg or {}
+        local invite = tostring(cfg.Invite or "https://discord.gg/EPd3t39G4m")
+        local title = tostring(cfg.Title or "Join ExiumHub Discord")
+        local subtitle = tostring(cfg.Subtitle or invite:gsub("https?://", ""))
+        local blurple = Color3.fromRGB(88, 101, 242)
+        local blurpleDark = Color3.fromRGB(71, 82, 196)
+
+        local btn = Utility.Create("TextButton", {
+            Name = "DiscordButton",
+            Size = UDim2.new(1, 0, 0, 44),
+            BackgroundColor3 = blurple,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Utility.Corner(btn, 8)
+        Utility.Gradient(btn, blurple, blurpleDark, 35)
+        local stroke = Utility.Stroke(btn, Color3.fromRGB(255, 255, 255), 1, 0.72)
+
+        local iconBadge = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(28, 28),
+            Position = UDim2.new(0, 9, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.84,
+            ZIndex = 11,
+            Parent = btn,
+        })
+        Utility.Corner(iconBadge, 7)
+        local dIcon = Icons.Create(iconBadge, cfg.Icon or "discord", 15, Color3.fromRGB(255, 255, 255), 12)
+        if dIcon then
+            dIcon.Position = UDim2.fromScale(0.5, 0.5)
+            dIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -124, 0, 16),
+            Position = UDim2.new(0, 46, 0, 7),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = btn,
+        })
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -124, 0, 14),
+            Position = UDim2.new(0, 46, 0, 24),
+            BackgroundTransparency = 1,
+            Text = subtitle,
+            TextColor3 = Color3.fromRGB(224, 231, 255),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = btn,
+        })
+
+        local copyPill = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(70, 24),
+            Position = UDim2.new(1, -9, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.84,
+            ZIndex = 11,
+            Parent = btn,
+        })
+        Utility.Corner(copyPill, 6)
+        local cIcon = Icons.Create(copyPill, "copy", 11, Color3.fromRGB(255, 255, 255), 12)
+        if cIcon then
+            cIcon.Position = UDim2.new(0, 8, 0.5, 0)
+            cIcon.AnchorPoint = Vector2.new(0, 0.5)
+        end
+        local copyLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -24, 1, 0),
+            Position = UDim2.new(0, 22, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "Copy",
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Font = Themes.FontBold,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 12,
+            Parent = copyPill,
+        })
+
+        btn.MouseEnter:Connect(function()
+            Utility.Tween(stroke, 0.14, { Transparency = 0.35 })
+            Utility.Tween(copyPill, 0.14, { BackgroundTransparency = 0.72 })
+        end)
+        btn.MouseLeave:Connect(function()
+            Utility.Tween(stroke, 0.14, { Transparency = 0.72 })
+            Utility.Tween(copyPill, 0.14, { BackgroundTransparency = 0.84 })
+        end)
+        btn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            Services.CopyToClipboard(invite)
+            copyLbl.Text = "Copied!"
+            lib:Notify({
+                Title = "Discord Invite Copied",
+                Description = "Copied <b>" .. invite .. "</b> to your clipboard!",
+                Type = "Success",
+                Icon = "discord",
+                Time = 3.5,
+            })
+            task.delay(1.8, function()
+                if copyLbl and copyLbl.Parent then copyLbl.Text = "Copy" end
+            end)
+        end)
+
+        registerSearchable(ctx, btn, title .. " discord")
+        return { Holder = btn }
+    end
+
+    -- 22. ADD EXIUM ACCOUNT & KEY COUNTDOWN CARD (One-Time Fetch + Local Countdown)
+    function target:AddExiumAccountCard(cfg)
+        cfg = cfg or {}
+        local plr = Players.LocalPlayer
+        local totalDuration = tonumber(cfg.TotalSeconds) or 86400 -- 24h standard key window
+
+        local card = Utility.Create("Frame", {
+            Name = "ExiumAccountCard",
+            Size = UDim2.new(1, 0, 0, 102),
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 9)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        -- Top section: Avatar + Website Username + Roblox Handle + Status Pill
+        local avatar = Utility.Create("ImageLabel", {
+            Size = UDim2.fromOffset(36, 36),
+            Position = UDim2.new(0, 10, 0, 10),
+            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+            Image = plr and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=100&h=100") or "",
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(avatar, 18)
+        Utility.Stroke(avatar, Themes.GetColor("Accent"), 1.3, 0.35)
+
+        local siteUserLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -135, 0, 17),
+            Position = UDim2.new(0, 54, 0, 10),
+            BackgroundTransparency = 1,
+            Text = tostring(cfg.SiteUsername or (getgenv and getgenv().ExiumUsername) or (plr and plr.DisplayName) or "Exium User"),
+            Font = Themes.FontBold,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(siteUserLbl, { TextColor3 = "Text" })
+
+        local subUserLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -135, 0, 14),
+            Position = UDim2.new(0, 54, 0, 28),
+            BackgroundTransparency = 1,
+            Text = "Site Account  •  @" .. (plr and plr.Name or "player"),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(subUserLbl, { TextColor3 = "TextDim" })
+
+        local statusPill = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -10, 0, 14),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundColor3 = Themes.GetColor("Success"),
+            BackgroundTransparency = 0.82,
+            Text = "CHECKING",
+            TextColor3 = Themes.GetColor("Success"),
+            Font = Themes.FontBold,
+            TextSize = 9,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Utility.Corner(statusPill, 6)
+        Utility.Padding(statusPill, 0, 8, 0, 8)
+
+        -- Divider inside card
+        local innerSep = Utility.Create("Frame", {
+            Size = UDim2.new(1, -20, 0, 1),
+            Position = UDim2.new(0, 10, 0, 54),
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0.55,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(innerSep, { BackgroundColor3 = "Border" })
+
+        -- Key Remaining Row
+        local keyIcon = Icons.Create(card, "clock", 13, Themes.GetColor("Accent"), 11)
+        if keyIcon then
+            keyIcon.Position = UDim2.new(0, 10, 0, 64)
+            Themes.Register(keyIcon, { ImageColor3 = "Accent" })
+        end
+
+        local keyTitle = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.5, 0, 0, 16),
+            Position = UDim2.new(0, 28, 0, 62),
+            BackgroundTransparency = 1,
+            Text = "Key Remaining",
+            Font = Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(keyTitle, { TextColor3 = "TextMuted" })
+
+        local timerLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(0.5, -10, 0, 16),
+            Position = UDim2.new(0.5, 0, 0, 62),
+            BackgroundTransparency = 1,
+            Text = "--h --m --s",
+            Font = Themes.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(timerLbl, { TextColor3 = "Accent" })
+
+        local progTrack = Utility.Create("Frame", {
+            Size = UDim2.new(1, -20, 0, 6),
+            Position = UDim2.new(0, 10, 0, 85),
+            ClipsDescendants = true,
+            ZIndex = 11,
+            Parent = card,
+        })
+        Themes.Register(progTrack, { BackgroundColor3 = "SurfaceHover" })
+        Utility.Corner(progTrack, 3)
+
+        local progFill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            ZIndex = 12,
+            Parent = progTrack,
+        })
+        Themes.Register(progFill, { BackgroundColor3 = "Accent" })
+        Utility.Corner(progFill, 3)
+
+        local remainingAtFetch = nil
+        local fetchedAt = os.clock()
+        local isLifetime = false
+
+        local function setStatus(label, colorToken)
+            local c = Themes.GetColor(colorToken)
+            statusPill.Text = label
+            statusPill.BackgroundColor3 = c
+            statusPill.TextColor3 = c
+        end
+
+        local function renderCountdown()
+            if isLifetime then
+                timerLbl.Text = "Lifetime Access"
+                setStatus("LIFETIME", "Accent")
+                Utility.Tween(progFill, 0.25, { Size = UDim2.new(1, 0, 1, 0) })
+                return
+            end
+            if remainingAtFetch == nil then
+                timerLbl.Text = "No Active Key"
+                setStatus("GUEST", "Warning")
+                progFill.Size = UDim2.new(0, 0, 1, 0)
+                return
+            end
+            local elapsed = math.floor(os.clock() - fetchedAt)
+            local left = math.max(0, remainingAtFetch - elapsed)
+            timerLbl.Text = formatCountdown(left)
+            local pct = math.clamp(left / math.max(totalDuration, 1), 0, 1)
+            progFill.Size = UDim2.new(pct, 0, 1, 0)
+            if left <= 0 then
+                setStatus("EXPIRED", "Danger")
+            elseif left <= 3600 then
+                setStatus("EXPIRING", "Warning")
+            else
+                setStatus("ACTIVE", "Success")
+            end
+        end
+
+        local accountObj = { Holder = card }
+
+        function accountObj:SetAccountInfo(siteUsername, remainingSec, totalSec)
+            if siteUsername and tostring(siteUsername) ~= "" then
+                siteUserLbl.Text = tostring(siteUsername)
+                if ctx.Window and ctx.Window.SetSiteUsername then
+                    ctx.Window:SetSiteUsername(siteUsername)
+                end
+            end
+            if totalSec and tonumber(totalSec) then
+                totalDuration = math.max(tonumber(totalSec), 1)
+            end
+            if remainingSec == "lifetime" or remainingSec == math.huge then
+                isLifetime = true
+                remainingAtFetch = nil
+            elseif tonumber(remainingSec) then
+                isLifetime = false
+                remainingAtFetch = math.max(0, math.floor(tonumber(remainingSec)))
+                fetchedAt = os.clock()
+            end
+            renderCountdown()
+            return self
+        end
+
+        -- ONE-TIME initial data fetch (zero repeated API calls afterwards)
+        task.spawn(function()
+            local preRem = cfg.RemainingSeconds or (getgenv and getgenv().ExiumRemainingSeconds)
+            local preUser = cfg.SiteUsername or (getgenv and getgenv().ExiumUsername)
+
+            if preRem ~= nil then
+                accountObj:SetAccountInfo(preUser, preRem, totalDuration)
+            elseif cfg.FetchOnce ~= false then
+                local savedKey = cfg.Key
+                    or (getgenv and getgenv().ExiumKey)
+                    or Services.FS.Read("ExiumHub/key.txt")
+                if type(savedKey) == "string" then
+                    savedKey = savedKey:gsub("%s+", "")
+                end
+
+                if savedKey and savedKey ~= "" then
+                    local hwid = ""
+                    if type(gethwid) == "function" then
+                        local okH, valH = pcall(gethwid)
+                        if okH and valH then hwid = tostring(valH) end
+                    end
+                    if hwid == "" then
+                        pcall(function()
+                            hwid = tostring(game:GetService("RbxAnalyticsService"):GetClientId())
+                        end)
+                    end
+
+                    local validateUrl = cfg.ValidateUrl or "https://exium-hub.vercel.app/api/access/validate"
+                    local ok, data = httpRequestJson("POST", validateUrl, {
+                        key = savedKey,
+                        hwid = hwid,
+                    })
+                    if ok and type(data) == "table" and data.valid == true then
+                        local uname = data.username or data.nickname or data.siteUsername or preUser
+                        if data.remainingSeconds ~= nil then
+                            accountObj:SetAccountInfo(uname, tonumber(data.remainingSeconds), totalDuration)
+                        else
+                            accountObj:SetAccountInfo(uname, "lifetime")
+                        end
+                    elseif cfg.DemoSeconds then
+                        accountObj:SetAccountInfo(preUser, cfg.DemoSeconds, totalDuration)
+                    else
+                        renderCountdown()
+                    end
+                elseif cfg.DemoSeconds then
+                    accountObj:SetAccountInfo(preUser, cfg.DemoSeconds, totalDuration)
+                else
+                    renderCountdown()
+                end
+            else
+                renderCountdown()
+            end
+
+            -- Pure local 1-second countdown loop (no network requests!)
+            while card and card.Parent and not lib.Unloaded do
+                renderCountdown()
+                task.wait(1)
+            end
+        end)
+
+        return accountObj
+    end
 end
 
 return Elements
@@ -5749,18 +7406,12 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(titleLbl, { TextColor3 = "Text" })
 
-    local chevron = Utility.Create("TextLabel", {
-        Size = UDim2.fromOffset(18, 18),
-        Position = UDim2.new(1, -24, 0.5, 0),
-        AnchorPoint = Vector2.new(0, 0.5),
-        BackgroundTransparency = 1,
-        Text = "▾",
-        Font = Themes.FontBold,
-        TextSize = 11,
-        ZIndex = 8,
-        Parent = header,
-    })
-    Themes.Register(chevron, { TextColor3 = "TextDim" })
+    local chevron = Icons.Create(header, "chevron-down", 14, Themes.GetColor("TextDim"), 8)
+    if chevron then
+        chevron.Position = UDim2.new(1, -18, 0.5, 0)
+        chevron.AnchorPoint = Vector2.new(0.5, 0.5)
+        Themes.Register(chevron, { ImageColor3 = "TextDim" })
+    end
 
     local sep = Utility.Create("Frame", {
         Size = UDim2.new(1, -20, 0, 1),
@@ -5772,24 +7423,90 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(sep, { BackgroundColor3 = "Border" })
 
-    local content = Utility.Create("Frame", {
-        Name = "Content",
+    -- Animated clip container for buttery-smooth collapse/expand
+    local contentClip = Utility.Create("Frame", {
+        Name = "ContentClip",
         Size = UDim2.new(1, 0, 0, 0),
         Position = UDim2.new(0, 0, 0, 35),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
+        ClipsDescendants = true,
         ZIndex = 7,
         Parent = card,
     })
+
+    local content = Utility.Create("Frame", {
+        Name = "Content",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        ZIndex = 7,
+        Parent = contentClip,
+    })
     Utility.Padding(content, 8, 11, 11, 11)
-    Utility.ListLayout(content, 6)
+    local contentLayout = Utility.ListLayout(content, 6)
 
     local collapsed = false
+    local animToken = 0
+
+    local function applyCollapse(state, animate)
+        collapsed = (state == true)
+        animToken += 1
+        local myToken = animToken
+
+        if chevron then
+            Utility.Tween(chevron, animate and 0.24 or 0, { Rotation = collapsed and -90 or 0 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        end
+
+        if not animate then
+            if collapsed then
+                contentClip.AutomaticSize = Enum.AutomaticSize.None
+                contentClip.Size = UDim2.new(1, 0, 0, 0)
+                contentClip.Visible = false
+                sep.BackgroundTransparency = 1
+            else
+                contentClip.Visible = true
+                contentClip.AutomaticSize = Enum.AutomaticSize.Y
+                contentClip.Size = UDim2.new(1, 0, 0, 0)
+                sep.BackgroundTransparency = 0.55
+            end
+            return
+        end
+
+        if collapsed then
+            local curH = math.max(contentClip.AbsoluteSize.Y, content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
+            contentClip.AutomaticSize = Enum.AutomaticSize.None
+            contentClip.Size = UDim2.new(1, 0, 0, curH)
+            Utility.Tween(sep, 0.18, { BackgroundTransparency = 1 })
+            local tw = Utility.Tween(contentClip, 0.26, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            if tw then
+                tw.Completed:Connect(function()
+                    if animToken == myToken and collapsed then
+                        contentClip.Visible = false
+                    end
+                end)
+            end
+        else
+            contentClip.Visible = true
+            local targetH = math.max(content.AbsoluteSize.Y, contentLayout.AbsoluteContentSize.Y + 19)
+            contentClip.AutomaticSize = Enum.AutomaticSize.None
+            contentClip.Size = UDim2.new(1, 0, 0, 0)
+            Utility.Tween(sep, 0.2, { BackgroundTransparency = 0.55 })
+            local tw = Utility.Tween(contentClip, 0.28, { Size = UDim2.new(1, 0, 0, targetH) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            if tw then
+                tw.Completed:Connect(function()
+                    if animToken == myToken and not collapsed then
+                        contentClip.Size = UDim2.new(1, 0, 0, 0)
+                        contentClip.AutomaticSize = Enum.AutomaticSize.Y
+                    end
+                end)
+            end
+        end
+    end
+
     header.MouseButton1Click:Connect(function()
-        collapsed = not collapsed
-        content.Visible = not collapsed
-        sep.Visible = not collapsed
-        Utility.Tween(chevron, 0.16, { Rotation = collapsed and -90 or 0 })
+        Utility.PlaySound("Click")
+        applyCollapse(not collapsed, true)
     end)
 
     local groupbox = {
@@ -5805,11 +7522,8 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     }
     Elements.Attach(groupbox, content, subCtx)
 
-    function groupbox:SetCollapsed(b)
-        collapsed = (b == true)
-        content.Visible = not collapsed
-        sep.Visible = not collapsed
-        chevron.Rotation = collapsed and -90 or 0
+    function groupbox:SetCollapsed(b, animate)
+        applyCollapse(b == true, animate ~= false)
         return self
     end
 
@@ -6190,33 +7904,43 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    local function makeChromeBtn(symbol, order, hoverColorToken, tooltipText, onClick)
+    local function makeChromeBtn(iconName, order, hoverColorToken, tooltipText, onClick)
         local b = Utility.Create("TextButton", {
             Size = UDim2.fromOffset(26, 26),
             LayoutOrder = order,
             BackgroundTransparency = 0.65,
-            Text = symbol,
-            Font = Themes.FontBold,
-            TextSize = 12,
+            Text = "",
             AutoButtonColor = false,
             ZIndex = 6,
             Parent = controlsRight,
         })
-        Themes.Register(b, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+        Themes.Register(b, { BackgroundColor3 = "SurfaceHover" })
         Utility.Corner(b, 6)
+
+        local ic = Icons.Create(b, iconName, 13, Themes.GetColor("TextMuted"), 7)
+        if ic then
+            ic.Position = UDim2.fromScale(0.5, 0.5)
+            ic.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(ic, { ImageColor3 = "TextMuted" })
+        end
+
         b.MouseEnter:Connect(function()
-            Utility.Tween(b, 0.12, {
+            Utility.Tween(b, 0.14, {
                 BackgroundTransparency = 0.1,
                 BackgroundColor3 = Themes.GetColor(hoverColorToken or "SurfaceHover"),
-                TextColor3 = Color3.fromRGB(255, 255, 255),
             })
+            if ic then
+                Utility.Tween(ic, 0.14, { ImageColor3 = Color3.fromRGB(255, 255, 255) })
+            end
         end)
         b.MouseLeave:Connect(function()
-            Utility.Tween(b, 0.12, {
+            Utility.Tween(b, 0.14, {
                 BackgroundTransparency = 0.65,
                 BackgroundColor3 = Themes.GetColor("SurfaceHover"),
-                TextColor3 = Themes.GetColor("TextMuted"),
             })
+            if ic then
+                Utility.Tween(ic, 0.14, { ImageColor3 = Themes.GetColor("TextMuted") })
+            end
         end)
         b.MouseButton1Click:Connect(function()
             Utility.PlaySound("Click")
@@ -6277,9 +8001,11 @@ function Containers.CreateWindow(library, opts)
     Utility.Padding(tabList, 10, 8, 10, 8)
     Utility.ListLayout(tabList, 4)
 
-    -- Bottom User Profile Card in Sidebar
+    -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName)
+    local sidebarDisplayLabel = nil
     if showProfile then
         local lp = Players.LocalPlayer
+        local siteUser = opts.SiteUsername or (getgenv and getgenv().ExiumUsername) or (lp and lp.DisplayName) or "User"
         local prof = Utility.Create("Frame", {
             Name = "UserProfile",
             Size = UDim2.new(1, -1, 0, profileH),
@@ -6314,7 +8040,7 @@ function Containers.CreateWindow(library, opts)
             Size = UDim2.new(1, -52, 0, 15),
             Position = UDim2.new(0, 46, 0, 12),
             BackgroundTransparency = 1,
-            Text = lp and lp.DisplayName or "User",
+            Text = tostring(siteUser),
             Font = Themes.FontBold,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -6323,6 +8049,7 @@ function Containers.CreateWindow(library, opts)
             Parent = prof,
         })
         Themes.Register(disp, { TextColor3 = "Text" })
+        sidebarDisplayLabel = disp
 
         local uname = Utility.Create("TextLabel", {
             Size = UDim2.new(1, -52, 0, 13),
@@ -6350,20 +8077,23 @@ function Containers.CreateWindow(library, opts)
         Parent = body,
     })
 
-    -- Resize Grip Handle (Bottom-Right)
+    -- Resize Grip Handle (Bottom-Right PNG icon)
     if resizable then
         local grip = Utility.Create("TextButton", {
             Name = "ResizeGrip",
             Size = UDim2.fromOffset(18, 18),
             Position = UDim2.new(1, -18, 1, -18),
             BackgroundTransparency = 1,
-            Text = "◢",
-            Font = Themes.Font,
-            TextSize = 11,
+            Text = "",
             ZIndex = 20,
             Parent = main,
         })
-        Themes.Register(grip, { TextColor3 = "TextDim" })
+        local gripIcon = Icons.Create(grip, "resize", 12, Themes.GetColor("TextDim"), 21)
+        if gripIcon then
+            gripIcon.Position = UDim2.fromScale(0.5, 0.5)
+            gripIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+            Themes.Register(gripIcon, { ImageColor3 = "TextDim" })
+        end
         Utility.MakeResizable(grip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr)
     end
 
@@ -6511,12 +8241,15 @@ function Containers.CreateWindow(library, opts)
         Themes.Register(btnLbl, { TextColor3 = "TextMuted" })
 
         -- Tab Page (Scrollable Dual-Column Layout + Optional Full-Width Header Slot)
+        -- NOTE: UIPadding is placed on pageContainer (NOT ScrollingFrame) so cards stay 100% centered
         local page = Utility.Create("ScrollingFrame", {
             Name = "Page_" .. name,
             Size = UDim2.fromScale(1, 1),
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
             ScrollBarThickness = 3,
+            ScrollBarImageTransparency = 0.25,
+            VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             Visible = false,
@@ -6524,7 +8257,6 @@ function Containers.CreateWindow(library, opts)
             Parent = pagesHolder,
         })
         Themes.Register(page, { ScrollBarImageColor3 = "Accent" })
-        Utility.Padding(page, 12, 12, 14, 12)
 
         local pageContainer = Utility.Create("Frame", {
             Size = UDim2.new(1, 0, 0, 0),
@@ -6533,6 +8265,7 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = page,
         })
+        Utility.Padding(pageContainer, 12, 14, 16, 14)
         Utility.ListLayout(pageContainer, 10)
 
         -- Optional Full-width top container
@@ -6682,16 +8415,22 @@ function Containers.CreateWindow(library, opts)
 
     function window:SetTitle(s) titleLbl.Text = tostring(s or "") return self end
     function window:SetFooter(s) footerLbl.Text = tostring(s or "") return self end
+    function window:SetSiteUsername(s)
+        if sidebarDisplayLabel and s and tostring(s) ~= "" then
+            sidebarDisplayLabel.Text = tostring(s)
+        end
+        return self
+    end
     function window:Dialog(cfg) return library:Dialog(cfg) end
 
-    -- Wire Chrome Buttons
-    makeChromeBtn("⌘", 2, "Accent", "Command Palette (Ctrl+K)", function()
+    -- Wire Chrome Buttons (Real PNG Icons)
+    makeChromeBtn("command", 2, "Accent", "Command Palette (Ctrl+K)", function()
         if library._overlays then library._overlays:OpenCommandPalette() end
     end)
-    makeChromeBtn("−", 3, "SurfaceHover", "Minimize Window", function()
+    makeChromeBtn("minus", 3, "SurfaceHover", "Minimize Window", function()
         window:SetMinimized(not window.Minimized)
     end)
-    makeChromeBtn("✕", 4, "Danger", "Hide Menu", function()
+    makeChromeBtn("x", 4, "Danger", "Hide Menu", function()
         window:Hide()
     end)
 

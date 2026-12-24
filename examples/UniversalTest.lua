@@ -88,27 +88,43 @@ local SettingsTab = Window:AddTab("Settings", "settings")
 -- ============================================================================
 -- 1. DASHBOARD TAB
 -- ============================================================================
-local WelcomeBox = DashboardTab:AddFullGroupbox("ExiumHub UI Live Test", "sparkles")
-WelcomeBox:AddParagraph({
-    Title = "Welcome to ExiumHub UI Framework",
-    Content = "Test all controls live in any experience. Press <b>RightShift</b> to toggle the window, <b>Ctrl + K</b> for the Command Palette, drag the bottom-right corner to resize, or click any slider number to enter an exact value.",
+local ShowcaseBox = DashboardTab:AddFullGroupbox("ExiumHub Active Games", "gamepad-2")
+ShowcaseBox:AddGameShowcase({
+    Title = "Supported Games Showcase (15 Active)",
+    Speed = 44,
+    FetchStatuses = true,
 })
-local statusBadge = WelcomeBox:AddBadge({ Text = "Connected • Universal Sandbox Active", Type = "Success" })
+local statusBadge = ShowcaseBox:AddBadge({ Text = "Connected • ExiumHub UI v1.1 Active", Type = "Success" })
 
-local TelemetryBox = DashboardTab:AddLeftGroupbox("Live Telemetry", "activity")
-TelemetryBox:AddPlayerCard(LocalPlayer)
+local TelemetryBox = DashboardTab:AddLeftGroupbox("Account & Telemetry", "user")
+TelemetryBox:AddExiumAccountCard({
+    FetchOnce = true,
+    TotalSeconds = 86400,
+    DemoSeconds = 85320, -- Used only if no saved ExiumHub/key.txt is found
+})
+TelemetryBox:AddDiscordButton({
+    Title = "Join ExiumHub Discord",
+    Subtitle = "discord.gg/EPd3t39G4m • Support & Updates",
+    Invite = "https://discord.gg/EPd3t39G4m",
+})
 local fpsStat = TelemetryBox:AddStatCard({ Title = "Client Framerate", Value = "60 FPS", Badge = "SMOOTH", BadgeColor = "Success" })
 local pingStat = TelemetryBox:AddStatCard({ Title = "Network Ping", Value = "0 ms", Badge = "ONLINE", BadgeColor = "Info" })
 local uptimeStat = TelemetryBox:AddStatCard({ Title = "Session Uptime", Value = "00:00", Badge = "LIVE", BadgeColor = "Accent" })
 local fpsBar = TelemetryBox:AddProgressBar("FPS Stability", { Value = 60, Max = 60 })
 
-local QuickBox = DashboardTab:AddRightGroupbox("Quick UI Showcase", "zap")
+local QuickBox = DashboardTab:AddRightGroupbox("Quick UI Showcase", "sparkles")
 QuickBox:AddSegmented("QuickThemeSeg", {
     Text = "Instant Theme Switch",
-    Values = { "Exium", "Liquid Glass", "Crimson", "Light" },
+    Values = { "Exium", "Glass", "Cyberpunk", "Gold" },
     Default = "Exium",
     Callback = function(choice)
-        local target = (choice == "Liquid Glass") and "Exium Liquid Glass" or choice
+        local map = {
+            Exium = "Exium",
+            Glass = "Exium Liquid Glass",
+            Cyberpunk = "Cyberpunk",
+            Gold = "Obsidian Gold",
+        }
+        local target = map[choice] or choice
         Library:SetTheme(target)
         Library:Notify({
             Title = "Theme Switched",

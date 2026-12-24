@@ -297,26 +297,34 @@ function Utility.MakeDraggable(handle, target, connMgr, onMoved)
     local dragging = false
     local dragInput = nil
     local dragStart = nil
-    local startPos = nil
+    local startAbsX = 0
+    local startAbsY = 0
 
     local function update(input)
         local delta = input.Position - dragStart
         local vp = Utility.GetViewportSize()
         local absSize = target.AbsoluteSize
-        local newX = startPos.X.Offset + delta.X
-        local newY = startPos.Y.Offset + delta.Y
-        -- Soft clamp so header always stays reachable on screen
-        local minX = -absSize.X + 80
-        local maxX = vp.X - 80
-        local minY = 0
-        local maxY = vp.Y - 40
-        if target.AnchorPoint.X > 0 then
-            minX = absSize.X * target.AnchorPoint.X - absSize.X + 80
-            maxX = vp.X - 80 + absSize.X * target.AnchorPoint.X
+        local rawX = startAbsX + delta.X
+        local rawY = startAbsY + delta.Y
+
+        -- Small floating widgets (like mobile pill/watermark) stay fully inside viewport;
+        -- large windows keep at least 80px horizontal and header vertically reachable.
+        local minX, maxX, minY, maxY
+        if absSize.X <= 260 and absSize.Y <= 120 then
+            minX = 4
+            maxX = math.max(4, vp.X - absSize.X - 4)
+            minY = 4
+            maxY = math.max(4, vp.Y - absSize.Y - 4)
+        else
+            minX = -absSize.X + 90
+            maxX = vp.X - 90
+            minY = 4
+            maxY = vp.Y - 48
         end
-        newX = math.clamp(newX, minX, maxX)
-        newY = math.clamp(newY, minY, maxY)
-        target.Position = UDim2.new(startPos.X.Scale, newX, startPos.Y.Scale, newY)
+
+        local clampedX = math.clamp(rawX, minX, maxX)
+        local clampedY = math.clamp(rawY, minY, maxY)
+        target.Position = UDim2.fromOffset(math.floor(clampedX + 0.5), math.floor(clampedY + 0.5))
         if onMoved then onMoved(target.Position) end
     end
 
@@ -324,7 +332,11 @@ function Utility.MakeDraggable(handle, target, connMgr, onMoved)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = target.Position
+            local vp = Utility.GetViewportSize()
+            local pos = target.Position
+            -- Convert any Scale + Offset position cleanly to screen pixel coordinates
+            startAbsX = pos.X.Scale * vp.X + pos.X.Offset
+            startAbsY = pos.Y.Scale * vp.Y + pos.Y.Offset
             dragInput = input
             local endedConn
             endedConn = input.Changed:Connect(function()

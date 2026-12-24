@@ -79,7 +79,7 @@ function Notifications:Notify(arg1, arg2)
 
     Utility.PlaySound("Notify", 0.18)
 
-    -- Wrapper for smooth slide animation without fighting UIListLayout
+    -- Wrapper animates height smoothly so stacked notifications glide into place
     local wrapper = Utility.Create("Frame", {
         Name = "ToastWrapper",
         Size = UDim2.new(1, 0, 0, 0),
@@ -95,17 +95,18 @@ function Notifications:Notify(arg1, arg2)
         Name = "ToastCard",
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        Position = UDim2.new(0, isLeft and -40 or 40, 0, 0),
+        Position = UDim2.new(0, isLeft and -340 or 340, 0, 0),
         BackgroundTransparency = 1,
         ClipsDescendants = true,
         ZIndex = 122,
         Parent = wrapper,
     })
+    local cardScale = Utility.Create("UIScale", { Scale = 0.92, Parent = card })
     Themes.Register(card, {
         BackgroundColor3 = "SurfaceElevated",
     })
     Utility.Corner(card, 10)
-    local cardStroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+    local cardStroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.95)
     Themes.Register(cardStroke, { Color = "Border" })
 
     -- Left vertical status glow bar
@@ -176,13 +177,17 @@ function Notifications:Notify(arg1, arg2)
         Position = UDim2.new(1, -18, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5),
         BackgroundTransparency = 1,
-        Text = "✕",
-        Font = Themes.FontBold,
-        TextSize = 11,
+        Text = "",
+        AutoButtonColor = false,
         ZIndex = 125,
         Parent = header,
     })
-    Themes.Register(closeBtn, { TextColor3 = "TextDim" })
+    local closeIc = Icons.Create(closeBtn, "x", 12, Themes.GetColor("TextDim"), 126)
+    if closeIc then
+        closeIc.Position = UDim2.fromScale(0.5, 0.5)
+        closeIc.AnchorPoint = Vector2.new(0.5, 0.5)
+        Themes.Register(closeIc, { ImageColor3 = "TextDim" })
+    end
 
     if desc ~= "" then
         local descLbl = Utility.Create("TextLabel", {
@@ -263,12 +268,25 @@ function Notifications:Notify(arg1, arg2)
     dismiss = function()
         if dismissed then return end
         dismissed = true
-        Utility.Tween(card, 0.22, {
-            Position = UDim2.new(0, isLeft and -40 or 40, 0, 0),
+        -- Stage 1: Slide offscreen + scale down + fade
+        Utility.Tween(card, 0.24, {
+            Position = UDim2.new(0, isLeft and -340 or 340, 0, 0),
             BackgroundTransparency = 1,
         }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        Utility.Tween(cardScale, 0.22, { Scale = 0.92 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
         Utility.Tween(cardStroke, 0.2, { Transparency = 1 })
-        task.delay(0.24, function()
+
+        -- Stage 2: Smoothly collapse wrapper height so remaining notifications glide cleanly
+        local curH = math.max(wrapper.AbsoluteSize.Y, card.AbsoluteSize.Y)
+        wrapper.AutomaticSize = Enum.AutomaticSize.None
+        wrapper.ClipsDescendants = true
+        wrapper.Size = UDim2.new(1, 0, 0, curH)
+        task.delay(0.12, function()
+            if wrapper and wrapper.Parent then
+                Utility.Tween(wrapper, 0.22, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+            end
+        end)
+        task.delay(0.36, function()
             if wrapper and wrapper.Parent then
                 wrapper:Destroy()
             end
@@ -277,23 +295,27 @@ function Notifications:Notify(arg1, arg2)
 
     closeBtn.MouseButton1Click:Connect(dismiss)
 
-    -- Hover to pause countdown
+    -- Hover to pause countdown + subtle lift highlight
     local hovered = false
     card.MouseEnter:Connect(function()
         hovered = true
-        Utility.Tween(cardStroke, 0.15, { Transparency = 0.05 })
+        Utility.Tween(cardStroke, 0.16, { Transparency = 0.05 })
+        Utility.Tween(cardScale, 0.16, { Scale = 1.015 })
     end)
     card.MouseLeave:Connect(function()
         hovered = false
-        Utility.Tween(cardStroke, 0.15, { Transparency = 0.35 })
+        Utility.Tween(cardStroke, 0.16, { Transparency = 0.35 })
+        Utility.Tween(cardScale, 0.16, { Scale = 1 })
     end)
 
-    -- Slide in
+    -- Multi-stage elastic slide-in + pop animation
     local targetAlpha = Themes.Current.Glass and 0.14 or 0.04
-    Utility.Tween(card, 0.28, {
+    Utility.Tween(card, 0.36, {
         Position = UDim2.new(0, 0, 0, 0),
         BackgroundTransparency = targetAlpha,
-    })
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    Utility.Tween(cardScale, 0.34, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(cardStroke, 0.3, { Transparency = 0.35 })
 
     -- Countdown loop
     if duration > 0 then
