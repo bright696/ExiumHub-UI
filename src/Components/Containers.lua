@@ -5,6 +5,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 local Elements = __exium_require("Components/Elements")
 
 local Players = Services.Players
@@ -342,6 +343,22 @@ function Containers.CreateWindow(library, opts)
         end
     end
 
+    -- Soft Outer Drop Shadow (automatically synced with main Position, Size, and Visible)
+    local dropShadow = Utility.Create("ImageLabel", {
+        Name = "ExiumWindowShadow",
+        Size = UDim2.fromOffset(clampedW + 46, clampedH + 46),
+        Position = UDim2.fromOffset(initPos.X.Offset - 23, initPos.Y.Offset - 23),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://6014261993",
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ImageTransparency = 0.48,
+        ScaleType = Enum.ScaleType.Slice,
+        SliceCenter = Rect.new(49, 49, 450, 450),
+        Visible = autoShow,
+        ZIndex = 1,
+        Parent = library._gui,
+    })
+
     -- Main Window Frame (True 14px rounded corners)
     local main = Utility.Create("Frame", {
         Name = "ExiumWindow",
@@ -358,8 +375,42 @@ function Containers.CreateWindow(library, opts)
     })
     Utility.Corner(main, 14)
 
+    local function syncShadow()
+        if not dropShadow or not dropShadow.Parent then return end
+        dropShadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 46, main.Size.Y.Scale, main.Size.Y.Offset + 46)
+        dropShadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 23, main.Position.Y.Scale, main.Position.Y.Offset - 23)
+        dropShadow.Visible = main.Visible
+    end
+    library._connMgr:Add(main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
+    library._connMgr:Add(main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
+    library._connMgr:Add(main:GetPropertyChangedSignal("Visible"):Connect(syncShadow))
+
     local mainStroke = Utility.Stroke(main, Themes.GetColor("Border"), 1, 0.25)
     Themes.Register(mainStroke, { Color = "Border" })
+
+    -- Subtle Ambient Top Glow (ExiumHub signature indigo/blue atmospheric sheen)
+    local ambientGlow = Utility.Create("Frame", {
+        Name = "AmbientGlow",
+        Size = UDim2.new(1, 0, 0, 120),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundTransparency = 0.90,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = main,
+    })
+    Themes.Register(ambientGlow, {
+        BackgroundColor3 = "Accent",
+        BackgroundTransparency = function(cur) return cur.Glass and 0.84 or 0.91 end,
+    })
+    local ambientGrad = Utility.Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(0.55, 0.72),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = ambientGlow,
+    })
 
     -- Liquid Glass Double-Bevel Optics (Auto-activates in Liquid Glass theme!)
     local function syncGlassOptics(cur)
@@ -518,9 +569,9 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(footerLbl, { TextColor3 = "TextMuted" })
 
-    -- Right Header Controls: Search Box + Cmd Palette Button + Minimize + Close
+    -- Right Header Controls: Search Box + Sidebar Toggle + Notif Bell + Cmd Palette + Minimize + Close
     local controlsRight = Utility.Create("Frame", {
-        Size = UDim2.new(0, 320, 1, 0),
+        Size = UDim2.new(0, 385, 1, 0),
         Position = UDim2.new(1, -10, 0, 0),
         AnchorPoint = Vector2.new(1, 0),
         BackgroundTransparency = 1,
@@ -532,7 +583,7 @@ function Containers.CreateWindow(library, opts)
     local searchInput = nil
     if showSearch then
         local searchWrap = Utility.Create("Frame", {
-            Size = UDim2.fromOffset(168, 28),
+            Size = UDim2.fromOffset(156, 28),
             LayoutOrder = 1,
             ZIndex = 6,
             Parent = controlsRight,
@@ -553,7 +604,7 @@ function Containers.CreateWindow(library, opts)
             Position = UDim2.new(0, 24, 0, 0),
             BackgroundTransparency = 1,
             Text = "",
-            PlaceholderText = "Search... (Ctrl+K)",
+            PlaceholderText = Locale.T("SearchPlaceholder"),
             Font = Themes.Font,
             TextSize = 11,
             ClearTextOnFocus = false,
@@ -562,6 +613,7 @@ function Containers.CreateWindow(library, opts)
             Parent = searchWrap,
         })
         Themes.Register(searchInput, { TextColor3 = "Text", PlaceholderColor3 = "TextDim" })
+        Locale.Register(searchInput, "SearchPlaceholder", "PlaceholderText")
         searchInput.Focused:Connect(function()
             Utility.Tween(sStroke, 0.14, { Color = Themes.GetColor("Accent"), Transparency = 0.1 })
         end)
@@ -696,6 +748,7 @@ function Containers.CreateWindow(library, opts)
 
     -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName)
     local sidebarDisplayLabel = nil
+    local sidebarUsernameLabel = nil
     if showProfile then
         local lp = Players.LocalPlayer
         local siteUser = opts.SiteUsername or (getgenv and getgenv().ExiumUsername) or (lp and lp.DisplayName) or "User"
@@ -757,6 +810,7 @@ function Containers.CreateWindow(library, opts)
             Parent = prof,
         })
         Themes.Register(uname, { TextColor3 = "TextDim" })
+        sidebarUsernameLabel = uname
     end
 
     -- Right Content Area
@@ -849,28 +903,104 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
+    -- Sliding Active Tab Indicator Pill (glides smoothly vertically to active tab!)
+    local slidingIndicator = Utility.Create("Frame", {
+        Name = "SlidingTabIndicator",
+        Size = UDim2.fromOffset(3, 18),
+        Position = UDim2.fromOffset(8, 18),
+        Visible = false,
+        ZIndex = 10,
+        Parent = sidebar,
+    })
+    Themes.Register(slidingIndicator, { BackgroundColor3 = "Accent" })
+    Utility.Corner(slidingIndicator, 2)
+
+    local sectionHeaders = {}
+    local sidebarCollapsed = false
+    local compactSidebarWidth = 56
+    local profileDispRef = sidebarDisplayLabel
+    local profileUserRef = sidebarUsernameLabel
+
+    function window:SetSidebarCollapsed(collapsed)
+        sidebarCollapsed = (collapsed == true)
+        local targetW = sidebarCollapsed and compactSidebarWidth or sidebarWidth
+        Utility.Tween(sidebar, 0.24, { Size = UDim2.new(0, targetW, 1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        Utility.Tween(pagesHolder, 0.24, {
+            Size = UDim2.new(1, -targetW, 1, 0),
+            Position = UDim2.new(0, targetW, 0, 0),
+        }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+        for _, sec in ipairs(sectionHeaders) do
+            if sec and sec.Parent then sec.Visible = not sidebarCollapsed end
+        end
+        for _, t in ipairs(self._tabs) do
+            t.Label.Visible = not sidebarCollapsed
+            if t.Icon then
+                Utility.Tween(t.Icon, 0.2, {
+                    Position = sidebarCollapsed and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 11, 0.5, 0),
+                    AnchorPoint = sidebarCollapsed and Vector2.new(0.5, 0.5) or Vector2.new(0, 0.5),
+                })
+            end
+        end
+        if profileDispRef then profileDispRef.Visible = not sidebarCollapsed end
+        if profileUserRef then profileUserRef.Visible = not sidebarCollapsed end
+
+        task.delay(0.25, function()
+            if self._activeTab then self:_syncSlidingIndicator(self._activeTab, true) end
+        end)
+    end
+
+    function window:_syncSlidingIndicator(tab, animate)
+        if not tab or not tab.Button or not tab.Button.Parent or not tab.Button.Visible then
+            slidingIndicator.Visible = false
+            return
+        end
+        local relY = (tab.Button.AbsolutePosition.Y - sidebar.AbsolutePosition.Y) + (tab.Button.AbsoluteSize.Y - 18) * 0.5
+        if relY < 2 then relY = 18 end
+        slidingIndicator.Visible = true
+        Utility.Tween(slidingIndicator, animate and 0.24 or 0, {
+            Position = UDim2.fromOffset(sidebarCollapsed and 5 or 8, math.floor(relY + 0.5)),
+        }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    end
+
+    library._connMgr:Add(tabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        if window._activeTab then
+            window:_syncSlidingIndicator(window._activeTab, false)
+        end
+    end))
+
     function window:SelectTab(tab)
         if not tab then return end
+        local switched = (self._activeTab ~= tab)
         self._activeTab = tab
         for _, t in ipairs(self._tabs) do
             local isSel = (t == tab)
             t.Page.Visible = isSel
-            Utility.Tween(t.Button, 0.16, {
+            Utility.Tween(t.Button, 0.18, {
                 BackgroundTransparency = isSel and 0.84 or 1,
             })
             t.Button.BackgroundColor3 = Themes.GetColor("Accent")
-            t.Indicator.Visible = isSel
             t.Label.TextColor3 = isSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
             t.Label.Font = isSel and Themes.FontBold or Themes.Font
             if t.Icon then
                 local col = isSel and Themes.GetColor("Accent") or Themes.GetColor("TextMuted")
                 if t.Icon:IsA("ImageLabel") then
-                    t.Icon.ImageColor3 = col
+                    Utility.Tween(t.Icon, 0.18, { ImageColor3 = col })
                 else
                     t.Icon.TextColor3 = col
                 end
             end
+            -- Smooth page glide-up transition on tab change
+            if isSel and switched and t.PageContainer then
+                t.PageContainer.Position = UDim2.fromOffset(0, 12)
+                Utility.Tween(t.PageContainer, 0.24, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            end
         end
+        task.defer(function()
+            if window._activeTab == tab then
+                window:_syncSlidingIndicator(tab, switched)
+            end
+        end)
     end
 
     Themes.RegisterCallback(function()
@@ -878,6 +1008,38 @@ function Containers.CreateWindow(library, opts)
             window:SelectTab(window._activeTab)
         end
     end)
+
+    -- Responsive Single-Column / Dual-Column Layout Switcher (Mobile & Narrow Resize Support!)
+    local isSingleColumn = false
+    local function applyResponsiveLayout()
+        local availW = pagesHolder.AbsoluteSize.X
+        if availW <= 0 then return end
+        local wantSingle = (availW < 460)
+        isSingleColumn = wantSingle
+        for _, t in ipairs(window._tabs) do
+            if t.Columns and t.LeftColumn and t.RightColumn then
+                local colLayout = t.Columns:FindFirstChildOfClass("UIListLayout")
+                if wantSingle then
+                    if not colLayout then
+                        Utility.ListLayout(t.Columns, 10)
+                    end
+                    t.LeftColumn.Size = UDim2.new(1, 0, 0, 0)
+                    t.LeftColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.LeftColumn.LayoutOrder = 1
+                    t.RightColumn.Size = UDim2.new(1, 0, 0, 0)
+                    t.RightColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.RightColumn.LayoutOrder = 2
+                else
+                    if colLayout then colLayout:Destroy() end
+                    t.LeftColumn.Size = UDim2.new(0.5, -5, 0, 0)
+                    t.LeftColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.RightColumn.Size = UDim2.new(0.5, -5, 0, 0)
+                    t.RightColumn.Position = UDim2.new(0.5, 5, 0, 0)
+                end
+            end
+        end
+    end
+    library._connMgr:Add(pagesHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout))
 
     -- Sidebar Section Header (e.g. Window:AddTabSection("COMBAT"))
     function window:AddTabSection(secTitle)
@@ -888,10 +1050,12 @@ function Containers.CreateWindow(library, opts)
             Font = Themes.FontBold,
             TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = not sidebarCollapsed,
             ZIndex = 6,
             Parent = tabList,
         })
         Themes.Register(lbl, { TextColor3 = "TextDim" })
+        table.insert(sectionHeaders, lbl)
         return lbl
     end
 
@@ -1026,10 +1190,19 @@ function Containers.CreateWindow(library, opts)
             Icon = iconInst,
             Indicator = indicator,
             Page = page,
+            PageContainer = pageContainer,
+            Columns = columns,
             LeftColumn = leftCol,
             RightColumn = rightCol,
             FullSlot = fullSlot,
         }
+
+        if library._tooltip then
+            library._tooltip:Bind(tabBtn, function()
+                if sidebarCollapsed then return tab.Name end
+                return nil
+            end)
+        end
 
         local tabCtx = {
             Library = library,
@@ -1073,11 +1246,150 @@ function Containers.CreateWindow(library, opts)
         end)
 
         table.insert(self._tabs, tab)
+        applyResponsiveLayout()
         if #self._tabs == 1 then
             self:SelectTab(tab)
         end
 
         return tab
+    end
+
+    -- ========================================================================
+    -- FAVORITES / PINNED CONTROLS SYSTEM (Right-Click Pin to Favorites!)
+    -- ========================================================================
+    local favoritesMap = {}
+    local favoritesOrder = {}
+    local favoritesTab = nil
+    local favoritesBox = nil
+
+    local function rebuildFavoritesBox()
+        if not favoritesTab then
+            favoritesTab = window:AddTab(Locale.T("FavoritesTab"), "star")
+            favoritesTab.Button.LayoutOrder = -100
+            Locale.Register(favoritesTab.Label, "FavoritesTab")
+            favoritesBox = favoritesTab:AddFullGroupbox(Locale.T("FavoritesGroup"), "star")
+        end
+
+        -- Clear old mirror rows
+        for _, child in ipairs(favoritesBox.Content:GetChildren()) do
+            if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+                child:Destroy()
+            end
+        end
+
+        favoritesTab.Button.Visible = (#favoritesOrder > 0)
+        if #favoritesOrder == 0 then
+            if window._activeTab == favoritesTab then
+                for _, t in ipairs(window._tabs) do
+                    if t ~= favoritesTab then
+                        window:SelectTab(t)
+                        break
+                    end
+                end
+            end
+            return
+        end
+
+        local favCtx = {
+            Library = library,
+            Window = window,
+            Tab = favoritesTab,
+            Groupbox = favoritesBox,
+            IsFavorites = true,
+        }
+        local favHost = {}
+        Elements.Attach(favHost, favoritesBox.Content, favCtx)
+
+        for _, id in ipairs(favoritesOrder) do
+            local spec = favoritesMap[id]
+            if spec then
+                if spec.Kind == "Toggle" and spec.Source then
+                    local src = spec.Source
+                    local mir = favHost:AddToggle(nil, {
+                        Text = spec.Title,
+                        Default = src.Value,
+                        Callback = function(v)
+                            if src.Value ~= v then src:SetValue(v) end
+                        end,
+                    })
+                    src:OnChanged(function(v)
+                        if mir.Holder and mir.Holder.Parent and mir.Value ~= v then
+                            mir:SetValue(v, true)
+                        end
+                    end)
+                    mir.Holder.MouseButton2Click:Connect(function()
+                        window:ToggleFavorite(spec)
+                    end)
+                elseif spec.Kind == "Slider" and spec.Source then
+                    local src = spec.Source
+                    local mir = favHost:AddSlider(nil, {
+                        Text = spec.Title,
+                        Default = src.Value,
+                        Min = src.Min,
+                        Max = src.Max,
+                        Rounding = src.Rounding,
+                        Suffix = spec.Suffix,
+                        Prefix = spec.Prefix,
+                        Callback = function(v)
+                            if src.Value ~= v then src:SetValue(v) end
+                        end,
+                    })
+                    src:OnChanged(function(v)
+                        if mir.Holder and mir.Holder.Parent and mir.Value ~= v then
+                            mir:SetValue(v, true)
+                        end
+                    end)
+                elseif spec.Kind == "Button" then
+                    local mir = favHost:AddButton({
+                        Text = spec.Title,
+                        Risky = spec.Risky,
+                        Primary = spec.Primary,
+                        Func = spec.Callback,
+                    })
+                    if mir.Button then
+                        mir.Button.MouseButton2Click:Connect(function()
+                            window:ToggleFavorite(spec)
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    function window:IsFavorited(id)
+        return favoritesMap[id] ~= nil
+    end
+
+    function window:ToggleFavorite(spec)
+        if not spec or not spec.Id then return end
+        if favoritesMap[spec.Id] then
+            favoritesMap[spec.Id] = nil
+            for i = #favoritesOrder, 1, -1 do
+                if favoritesOrder[i] == spec.Id then
+                    table.remove(favoritesOrder, i)
+                    break
+                end
+            end
+            rebuildFavoritesBox()
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Unpinned <b>" .. tostring(spec.Title) .. "</b>",
+                Type = "Info",
+                Icon = "star",
+                Time = 2.5,
+            })
+        else
+            favoritesMap[spec.Id] = spec
+            table.insert(favoritesOrder, spec.Id)
+            rebuildFavoritesBox()
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Pinned <b>" .. tostring(spec.Title) .. "</b> to Favorites!",
+                Type = "Success",
+                Icon = "star",
+                Time = 2.5,
+            })
+        end
     end
 
     -- Window visibility & chrome methods
@@ -1458,24 +1770,63 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    -- Wire Chrome Buttons (Real PNG Icons)
-    makeChromeBtn("command", 2, "Accent", "Command Palette (Ctrl+K)", function()
+    -- Wire Chrome Buttons (Real PNG Icons: Rail Toggle, Notif History Bell, Command Palette, Minimize, Close)
+    makeChromeBtn("panel-left", 2, "Accent", function() return Locale.T("SidebarCollapseTip") end, function()
+        window:SetSidebarCollapsed(not sidebarCollapsed)
+    end)
+
+    local bellBtn = nil
+    bellBtn = makeChromeBtn("bell", 3, "Accent", function() return Locale.T("NotifHistoryTip") end, function()
+        if library._popovers and library._notifications then
+            library._popovers:OpenNotificationCenter(bellBtn, bellBtn, library._notifications)
+        end
+    end)
+    -- Live unread notification indicator dot on Bell button
+    local unreadDot = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(7, 7),
+        Position = UDim2.new(1, -2, 0, 2),
+        AnchorPoint = Vector2.new(1, 0),
+        BackgroundColor3 = Themes.GetColor("Danger"),
+        Visible = false,
+        ZIndex = 8,
+        Parent = bellBtn,
+    })
+    Utility.Corner(unreadDot, 4)
+    if library._notifications and library._notifications.OnHistoryChanged then
+        library._notifications.OnHistoryChanged:Connect(function(_, unread)
+            if unreadDot and unreadDot.Parent then
+                unreadDot.Visible = (unread and unread > 0)
+            end
+        end)
+    end
+
+    makeChromeBtn("command", 4, "Accent", function() return Locale.T("CommandPaletteTip") end, function()
         if library._overlays then library._overlays:OpenCommandPalette() end
     end)
-    makeChromeBtn("minus", 3, "SurfaceHover", "Minimize Window", function()
+    makeChromeBtn("minus", 5, "SurfaceHover", function() return Locale.T("MinimizeTip") end, function()
         window:SetMinimized(not window.Minimized)
     end)
-    makeChromeBtn("x", 4, "Danger", "Hide Menu", function()
+    makeChromeBtn("x", 6, "Danger", function() return Locale.T("CloseTip") end, function()
         window:Hide()
     end)
+
+    -- Auto-compact sidebar on small mobile viewports for responsive layout
+    if Services.UserInputService.TouchEnabled and vp.X < 740 then
+        task.defer(function()
+            window:SetSidebarCollapsed(true)
+        end)
+    end
 
     Utility.Create("UIScale", { Scale = 1, Parent = main })
     if autoShow then setBlur(true) end
 
-    -- Cleanup blur on library unload
+    -- Cleanup blur & shadow on library unload
     library:OnUnload(function()
         if blurEffect and blurEffect.Parent then
             blurEffect:Destroy()
+        end
+        if dropShadow and dropShadow.Parent then
+            dropShadow:Destroy()
         end
     end)
 

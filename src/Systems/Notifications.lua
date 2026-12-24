@@ -14,6 +14,9 @@ function Notifications.new(screenGui, side, connMgr)
         _side = (side == "Left") and "Left" or "Right",
         _connMgr = connMgr,
         _active = {},
+        _history = {},
+        _unread = 0,
+        OnHistoryChanged = Utility.Signal.new(),
     }, Notifications)
 
     local isLeft = (self._side == "Left")
@@ -76,6 +79,21 @@ function Notifications:Notify(arg1, arg2)
     local accentColor = Themes.GetColor(meta.Token)
     local iconInput = cfg.Icon or meta.Icon
     local buttons = cfg.Buttons
+
+    -- Record into Notification History Center (max 40 recent)
+    table.insert(self._history, 1, {
+        Title = title,
+        Description = desc,
+        Type = kind,
+        Token = meta.Token,
+        Icon = iconInput,
+        TimeStr = os.date("%H:%M:%S"),
+    })
+    if #self._history > 40 then
+        table.remove(self._history)
+    end
+    self._unread += 1
+    self.OnHistoryChanged:Fire(self._history, self._unread)
 
     Utility.PlaySound("Notify", 0.18)
 
@@ -344,6 +362,25 @@ function Notifications:Notify(arg1, arg2)
         Dismiss = dismiss,
         Frame = card,
     }
+end
+
+function Notifications:GetHistory()
+    return self._history
+end
+
+function Notifications:GetUnreadCount()
+    return self._unread
+end
+
+function Notifications:MarkAllRead()
+    self._unread = 0
+    self.OnHistoryChanged:Fire(self._history, 0)
+end
+
+function Notifications:ClearHistory()
+    table.clear(self._history)
+    self._unread = 0
+    self.OnHistoryChanged:Fire(self._history, 0)
 end
 
 function Notifications:ClearAll()

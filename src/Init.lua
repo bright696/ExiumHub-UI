@@ -5,18 +5,20 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 local Notifications = __exium_require("Systems/Notifications")
 local Tooltip = __exium_require("Systems/Tooltip")
 local Dialog = __exium_require("Systems/Dialog")
 local Overlays = __exium_require("Systems/Overlays")
 local Popovers = __exium_require("Systems/Popovers")
 local KeySystem = __exium_require("Systems/KeySystem")
+local Splash = __exium_require("Systems/Splash")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
 local Library = {
-    Version = "1.0.0",
+    Version = "2.0.0",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
@@ -25,6 +27,7 @@ local Library = {
     ShowCustomCursor = false,
     Themes = Themes,
     Icons = Icons,
+    Locale = Locale,
     Utility = Utility,
     Services = Services,
     _windows = {},
@@ -91,6 +94,14 @@ end
 -- ============================================================================
 -- PUBLIC API
 -- ============================================================================
+function Library:ShowSplash(cfg)
+    return Splash.Show(self, cfg)
+end
+
+function Library:SetLanguage(lang)
+    return Locale.SetLanguage(lang)
+end
+
 function Library:CreateKeySystem(cfg)
     return KeySystem.Create(self, cfg)
 end

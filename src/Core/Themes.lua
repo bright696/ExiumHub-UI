@@ -504,42 +504,42 @@ function Themes.RegisterCallback(fn)
     pcall(fn, Themes.Current)
 end
 
-function Themes.Refresh()
+function Themes.Refresh(animate)
     local cur = Themes.Current
+    local useAnim = (animate == true)
     for i = #Themes._registry, 1, -1 do
         local item = Themes._registry[i]
-        if not item.Instance or not item.Instance.Parent then
-            -- Keep if temporarily unparented? Only clean if Destroyed (parent == nil and no class?)
-            -- Actually check pcall for Name
-            local ok = pcall(function() return item.Instance.ClassName end)
-            if not ok then
-                table.remove(Themes._registry, i)
-            else
-                for prop, token in pairs(item.Properties) do
-                    local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
-                    if val ~= nil then
+        local ok = item.Instance and pcall(function() return item.Instance.ClassName end)
+        if not ok then
+            table.remove(Themes._registry, i)
+        else
+            local tweenProps = useAnim and {} or nil
+            local hasTweenable = false
+            for prop, token in pairs(item.Properties) do
+                local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
+                if val ~= nil then
+                    if useAnim and (typeof(val) == "Color3" or type(val) == "number") and item.Instance.Parent ~= nil then
+                        tweenProps[prop] = val
+                        hasTweenable = true
+                    else
                         pcall(function() item.Instance[prop] = val end)
                     end
                 end
             end
-        else
-            for prop, token in pairs(item.Properties) do
-                local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
-                if val ~= nil then
-                    pcall(function() item.Instance[prop] = val end)
-                end
+            if hasTweenable then
+                Utility.Tween(item.Instance, 0.28, tweenProps, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
             end
         end
     end
 
     for _, fn in ipairs(Themes._callbacks) do
-        pcall(fn, cur)
+        pcall(fn, cur, useAnim)
     end
 
     Themes.OnThemeChanged:Fire(cur, Themes.CurrentName)
 end
 
-function Themes.Apply(themeOrName)
+function Themes.Apply(themeOrName, instant)
     local source = nil
     if type(themeOrName) == "string" then
         source = Themes.BuiltIn[themeOrName]
@@ -582,7 +582,7 @@ function Themes.Apply(themeOrName)
     if source.OutlineColor then Themes.Current.Border = source.OutlineColor end
     if source.FontColor then Themes.Current.Text = source.FontColor end
 
-    Themes.Refresh()
+    Themes.Refresh(instant ~= true)
     return true
 end
 

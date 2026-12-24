@@ -5,6 +5,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 
 local UserInputService = Services.UserInputService
 local Players = Services.Players
@@ -104,6 +105,34 @@ local function registerSearchable(ctx, holder, labelText)
             Tab = ctx.Tab,
             Groupbox = ctx.Groupbox,
         })
+    end
+end
+
+-- Helper to bind Right-Click -> Pin / Unpin to Favorites Tab
+local function bindFavoritePin(ctx, triggerGui, favSpec)
+    if not triggerGui or not ctx.Window or ctx.IsFavorites then return end
+    if not ctx.Window.ToggleFavorite then return end
+    local function openPinMenu()
+        local isPinned = ctx.Window:IsFavorited(favSpec.Id)
+        ctx.Library._popovers:OpenContextMenu(favSpec, triggerGui, {
+            {
+                Text = isPinned and Locale.T("UnpinFromFavorites") or Locale.T("PinToFavorites"),
+                Icon = "star",
+                Color = isPinned and "Warning" or "Accent",
+                Callback = function()
+                    ctx.Window:ToggleFavorite(favSpec)
+                end,
+            },
+        })
+    end
+    if triggerGui:IsA("GuiButton") then
+        triggerGui.MouseButton2Click:Connect(openPinMenu)
+    else
+        triggerGui.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton2 then
+                openPinMenu()
+            end
+        end)
     end
 end
 
@@ -585,8 +614,14 @@ function Elements.Attach(target, containerFrame, ctx)
         attachAddonHost(toggle, addonHolder, ctx)
         if cfg.Tooltip then toggle:AddTooltip(cfg.Tooltip) end
         registerSearchable(ctx, row, text)
+        bindFavoritePin(ctx, row, {
+            Id = "Toggle_" .. tostring(idx or text),
+            Kind = "Toggle",
+            Title = text,
+            Source = toggle,
+        })
 
-        if idx then lib.Toggles[idx] = toggle end
+        if idx and not ctx.IsFavorites then lib.Toggles[idx] = toggle end
         return toggle
     end
 
@@ -849,8 +884,16 @@ function Elements.Attach(target, containerFrame, ctx)
         render(false)
         if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
         registerSearchable(ctx, holder, text)
+        bindFavoritePin(ctx, holder, {
+            Id = "Slider_" .. tostring(idx or text),
+            Kind = "Slider",
+            Title = text,
+            Source = slider,
+            Suffix = suffix,
+            Prefix = prefix,
+        })
 
-        if idx then lib.Options[idx] = slider end
+        if idx and not ctx.IsFavorites then lib.Options[idx] = slider end
         return slider
     end
 
@@ -1563,6 +1606,14 @@ function Elements.Attach(target, containerFrame, ctx)
 
             if bCfg.Tooltip then btnObj:AddTooltip(bCfg.Tooltip) end
             registerSearchable(ctx, row, text)
+            bindFavoritePin(ctx, btn, {
+                Id = "Button_" .. text,
+                Kind = "Button",
+                Title = text,
+                Callback = fn,
+                Risky = risky,
+                Primary = primary,
+            })
 
             -- Allow chaining :AddButton(...) for dual side-by-side buttons!
             if not isSub then
@@ -2343,10 +2394,10 @@ function Elements.Attach(target, containerFrame, ctx)
         Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
 
         local hintLbl = Utility.Create("TextLabel", {
-            Size = UDim2.new(0, 108, 1, 0),
-            Position = UDim2.new(1, -108, 0, 0),
+            Size = UDim2.new(0, 140, 1, 0),
+            Position = UDim2.new(1, -140, 0, 0),
             BackgroundTransparency = 1,
-            Text = "Hover to pause",
+            Text = Locale.T("HoverToPause"),
             Font = Themes.Font,
             TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Right,
@@ -2354,6 +2405,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = headerRow,
         })
         Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+        Locale.Register(hintLbl, "HoverToPause")
 
         local viewport = Utility.Create("Frame", {
             Name = "MarqueeViewport",
@@ -2620,13 +2672,14 @@ function Elements.Attach(target, containerFrame, ctx)
                 Size = UDim2.new(0, 0, 1, 0),
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundTransparency = 1,
-                Text = "Copy Discord Invite",
+                Text = Locale.T("CopyDiscordInvite"),
                 TextColor3 = Color3.fromRGB(255, 255, 255),
                 Font = Themes.FontBold,
                 TextSize = 11,
                 ZIndex = 13,
                 Parent = ctaInner,
             })
+            Locale.Register(copyLbl, "CopyDiscordInvite")
 
             btn.MouseEnter:Connect(function()
                 Utility.Tween(stroke, 0.16, { Transparency = 0.25 })
@@ -2873,7 +2926,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Size = UDim2.new(0.5, 0, 0, 16),
             Position = UDim2.new(0, 28, 0, 62),
             BackgroundTransparency = 1,
-            Text = "Key Remaining",
+            Text = Locale.T("KeyRemaining"),
             Font = Themes.Font,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -2881,6 +2934,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = card,
         })
         Themes.Register(keyTitle, { TextColor3 = "TextMuted" })
+        Locale.Register(keyTitle, "KeyRemaining")
 
         local timerLbl = Utility.Create("TextLabel", {
             Size = UDim2.new(0.5, -10, 0, 16),
@@ -3048,6 +3102,267 @@ function Elements.Attach(target, containerFrame, ctx)
         end)
 
         return accountObj
+    end
+
+    -- 23. ADD 3D VIEWPORT / CHARACTER PREVIEW (Interactive 360° Drag + Overlay Style Preview!)
+    function target:AddViewport(cfg)
+        cfg = cfg or {}
+        local height = tonumber(cfg.Height) or 220
+        local autoRotate = (cfg.AutoRotate ~= false)
+        local targetModel = cfg.Model
+
+        local card = Utility.Create("Frame", {
+            Name = "ViewportPreviewCard",
+            Size = UDim2.new(1, 0, 0, height),
+            ClipsDescendants = true,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 9)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        -- Subtle top-to-bottom studio backdrop gradient
+        Utility.Create("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(185, 195, 220)),
+            }),
+            Rotation = 90,
+            Parent = card,
+        })
+
+        local vp = Utility.Create("ViewportFrame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Ambient = Color3.fromRGB(185, 195, 220),
+            LightColor = Color3.fromRGB(255, 255, 255),
+            LightDirection = Vector3.new(-1, -1.2, -1),
+            ZIndex = 11,
+            Parent = card,
+        })
+
+        local worldModel = Utility.Create("WorldModel", { Parent = vp })
+        local cam = Utility.Create("Camera", { FieldOfView = 42, Parent = vp })
+        vp.CurrentCamera = cam
+
+        -- Overlay Preview Layer (2D Box / Name / Health / Distance preview right on the 3D avatar!)
+        local overlayLayer = Utility.Create("Frame", {
+            Name = "PreviewOverlay",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            ZIndex = 13,
+            Parent = card,
+        })
+
+        local previewColor = cfg.Color or Themes.GetColor("Accent")
+        local boxW, boxH = 88, 134
+
+        local boxFrame = Utility.Create("Frame", {
+            Name = "BoxFrame",
+            Size = UDim2.fromOffset(boxW, boxH),
+            Position = UDim2.new(0.5, 0, 0.5, -2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = previewColor,
+            BackgroundTransparency = 0.92,
+            Visible = (cfg.ShowBox == true),
+            ZIndex = 13,
+            Parent = overlayLayer,
+        })
+        local boxStroke = Utility.Stroke(boxFrame, previewColor, 1.5, 0.05)
+
+        local nameLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 14),
+            Position = UDim2.new(0.5, 0, 0.5, -(boxH / 2) - 18),
+            AnchorPoint = Vector2.new(0.5, 0),
+            BackgroundTransparency = 1,
+            Text = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character",
+            TextColor3 = previewColor,
+            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+            TextStrokeTransparency = 0.35,
+            Font = Themes.FontBold,
+            TextSize = 11,
+            Visible = (cfg.ShowName == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+
+        local distLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 13),
+            Position = UDim2.new(0.5, 0, 0.5, (boxH / 2) + 4),
+            AnchorPoint = Vector2.new(0.5, 0),
+            BackgroundTransparency = 1,
+            Text = "24.5m",
+            TextColor3 = Color3.fromRGB(226, 232, 240),
+            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+            TextStrokeTransparency = 0.35,
+            Font = Themes.FontMono,
+            TextSize = 10,
+            Visible = (cfg.ShowDistance == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+
+        local hpTrack = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(4, boxH),
+            Position = UDim2.new(0.5, -(boxW / 2) - 9, 0.5, -2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.fromRGB(15, 23, 42),
+            BackgroundTransparency = 0.25,
+            Visible = (cfg.ShowHealth == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+        Utility.Corner(hpTrack, 2)
+        local hpFill = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0.85, 0),
+            Position = UDim2.new(0, 0, 1, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            BackgroundColor3 = Themes.GetColor("Success"),
+            BorderSizePixel = 0,
+            ZIndex = 15,
+            Parent = hpTrack,
+        })
+        Utility.Corner(hpFill, 2)
+
+        -- Bottom hint bar
+        local hintLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -16, 0, 16),
+            Position = UDim2.new(0, 8, 1, -20),
+            BackgroundTransparency = 1,
+            Text = Locale.T("DragToRotate"),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 15,
+            Parent = card,
+        })
+        Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+        Locale.Register(hintLbl, "DragToRotate")
+
+        local clonedRig = nil
+        local centerPoint = Vector3.new(0, 0, 0)
+        local camDistance = 6.2
+        local yaw = math.rad(20)
+        local dragging = false
+        local lastX = 0
+
+        local function loadCharacterModel(srcModel)
+            if clonedRig and clonedRig.Parent then
+                clonedRig:Destroy()
+                clonedRig = nil
+            end
+            local source = srcModel or (Players.LocalPlayer and Players.LocalPlayer.Character)
+            if not source then return false end
+
+            local prevArch = source.Archivable
+            source.Archivable = true
+            local ok, clone = pcall(function() return source:Clone() end)
+            source.Archivable = prevArch
+            if not ok or not clone then return false end
+
+            -- Strip scripts / sounds / forcefields for clean static preview
+            for _, d in ipairs(clone:GetDescendants()) do
+                if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then
+                    d:Destroy()
+                elseif d:IsA("BasePart") then
+                    d.Anchored = true
+                    d.CanCollide = false
+                end
+            end
+
+            clone.Parent = worldModel
+            clonedRig = clone
+
+            local okBox, cf, size = pcall(function() return clone:GetBoundingBox() end)
+            if okBox and cf and size then
+                centerPoint = cf.Position
+                local maxDim = math.max(size.X, size.Y, size.Z, 4)
+                camDistance = maxDim * 1.18
+            else
+                local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChildWhichIsA("BasePart")
+                centerPoint = root and root.Position or Vector3.new(0, 0, 0)
+                camDistance = 6.2
+            end
+            return true
+        end
+
+        -- Try initial load & retry when character spawns
+        task.spawn(function()
+            if not loadCharacterModel(targetModel) and Players.LocalPlayer then
+                local char = Players.LocalPlayer.CharacterAdded:Wait()
+                task.wait(0.4)
+                if card and card.Parent and not lib.Unloaded then
+                    loadCharacterModel(char)
+                end
+            end
+        end)
+
+        -- Drag horizontally to spin 3D preview
+        card.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                lastX = inp.Position.X
+            end
+        end)
+        lib._connMgr:Add(UserInputService.InputChanged:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                local dx = inp.Position.X - lastX
+                lastX = inp.Position.X
+                yaw -= dx * 0.014
+            end
+        end))
+        lib._connMgr:Add(UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end))
+
+        lib._connMgr:Add(RunService.RenderStepped:Connect(function(dt)
+            if not card or not card.Parent or lib.Unloaded then return end
+            if not card.Visible then return end
+            if autoRotate and not dragging then
+                yaw += dt * 0.55
+            end
+            local camPos = centerPoint + Vector3.new(math.sin(yaw) * camDistance, 0.45, math.cos(yaw) * camDistance)
+            cam.CFrame = CFrame.lookAt(camPos, centerPoint)
+        end))
+
+        local vpObj = { Holder = card, Viewport = vp }
+
+        function vpObj:SetPreviewOptions(opts)
+            if type(opts) ~= "table" then return self end
+            if opts.Box ~= nil then boxFrame.Visible = (opts.Box == true) end
+            if opts.Name ~= nil then nameLbl.Visible = (opts.Name == true) end
+            if opts.Health ~= nil then hpTrack.Visible = (opts.Health == true) end
+            if opts.Distance ~= nil then distLbl.Visible = (opts.Distance == true) end
+            if opts.AutoRotate ~= nil then autoRotate = (opts.AutoRotate == true) end
+            if opts.NameText ~= nil then nameLbl.Text = tostring(opts.NameText) end
+            if opts.HealthPercent ~= nil then
+                local pct = math.clamp(tonumber(opts.HealthPercent) or 1, 0, 1)
+                Utility.Tween(hpFill, 0.2, { Size = UDim2.new(1, 0, pct, 0) })
+            end
+            if typeof(opts.Color) == "Color3" then
+                previewColor = opts.Color
+                boxStroke.Color = previewColor
+                boxFrame.BackgroundColor3 = previewColor
+                nameLbl.TextColor3 = previewColor
+            end
+            return self
+        end
+
+        function vpObj:RefreshCharacter(customModel)
+            loadCharacterModel(customModel)
+            return self
+        end
+
+        registerSearchable(ctx, card, cfg.Title or "3D character preview viewport")
+        return vpObj
+    end
+
+    function target:AddCharacterPreview(cfg)
+        return self:AddViewport(cfg)
     end
 end
 

@@ -5,6 +5,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 
 local UserInputService = Services.UserInputService
 
@@ -751,6 +752,307 @@ function Popovers:OpenKeybindMenu(owner, anchorFrame, currentMode, onSelect)
             onSelect(mode)
         end)
     end
+end
+
+-- ============================================================================
+-- GENERIC CONTEXT MENU (Right-Click Pin to Favorites, etc.)
+-- ============================================================================
+function Popovers:OpenContextMenu(owner, anchorFrame, items)
+    if self:IsOpenFor(owner) then
+        self:Close(false)
+        return
+    end
+    self:Close(true)
+    if not items or #items == 0 then return end
+
+    local width = 166
+    local height = #items * 28 + 10
+    self._blocker.Visible = true
+    self._currentOwner = owner
+
+    local popup = Utility.Create("Frame", {
+        Name = "ContextMenuPopover",
+        Size = UDim2.fromOffset(width, height),
+        BackgroundTransparency = 0.35,
+        ZIndex = 146,
+        Parent = self._layer,
+    })
+    local sc = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
+    Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
+    Utility.Corner(popup, 8)
+    Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
+    Utility.Padding(popup, 5, 5, 5, 5)
+    Utility.ListLayout(popup, 2)
+    self._current = popup
+
+    -- Position near cursor if available, else anchorFrame
+    local mousePos = UserInputService:GetMouseLocation()
+    local vp = Utility.GetViewportSize()
+    local x = math.clamp(mousePos.X + 4, 8, math.max(8, vp.X - width - 10))
+    local y = math.clamp(mousePos.Y + 4, 8, math.max(8, vp.Y - height - 10))
+    popup.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+
+    Utility.Tween(sc, 0.18, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.16, { BackgroundTransparency = 0.02 })
+
+    for _, item in ipairs(items) do
+        local row = Utility.Create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 147,
+            Parent = popup,
+        })
+        Utility.Corner(row, 6)
+
+        local tx = 8
+        if item.Icon then
+            local ic = Icons.Create(row, item.Icon, 12, Themes.GetColor(item.Color or "Accent"), 148)
+            if ic then
+                ic.Position = UDim2.new(0, 8, 0.5, 0)
+                ic.AnchorPoint = Vector2.new(0, 0.5)
+                tx = 26
+            end
+        end
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -(tx + 6), 1, 0),
+            Position = UDim2.new(0, tx, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(item.Text or "Action"),
+            TextColor3 = Themes.GetColor(item.Color or "Text"),
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 148,
+            Parent = row,
+        })
+
+        row.MouseEnter:Connect(function()
+            Utility.Tween(row, 0.1, { BackgroundTransparency = 0.2 })
+        end)
+        row.MouseLeave:Connect(function()
+            Utility.Tween(row, 0.1, { BackgroundTransparency = 1 })
+        end)
+        row.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            self:Close(false)
+            if type(item.Callback) == "function" then
+                task.spawn(item.Callback)
+            end
+        end)
+    end
+end
+
+-- ============================================================================
+-- NOTIFICATION HISTORY CENTER POPOVER
+-- ============================================================================
+function Popovers:OpenNotificationCenter(owner, anchorFrame, notifSystem)
+    if self:IsOpenFor(owner) then
+        self:Close(false)
+        return
+    end
+    self:Close(true)
+    if notifSystem then notifSystem:MarkAllRead() end
+
+    local width = 310
+    local height = 310
+    self._blocker.Visible = true
+    self._currentOwner = owner
+
+    local popup = Utility.Create("Frame", {
+        Name = "NotifHistoryPopover",
+        Size = UDim2.fromOffset(width, height),
+        BackgroundTransparency = 0.35,
+        ClipsDescendants = true,
+        ZIndex = 146,
+        Parent = self._layer,
+    })
+    local sc = Utility.Create("UIScale", { Scale = 0.93, Parent = popup })
+    Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
+    Utility.Corner(popup, 10)
+    Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.32)
+    self._current = popup
+    self:_positionPopup(popup, anchorFrame, width, height)
+
+    Utility.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.2, { BackgroundTransparency = 0.02 })
+
+    -- Header
+    local hdr = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundTransparency = 1,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    local bellIc = Icons.Create(hdr, "bell", 13, Themes.GetColor("Accent"), 148)
+    if bellIc then
+        bellIc.Position = UDim2.new(0, 12, 0.5, 0)
+        bellIc.AnchorPoint = Vector2.new(0, 0.5)
+    end
+    local hTitle = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -110, 1, 0),
+        Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1,
+        Text = Locale.T("NotificationsTitle"),
+        Font = Themes.FontBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 148,
+        Parent = hdr,
+    })
+    Themes.Register(hTitle, { TextColor3 = "Text" })
+
+    local clearBtn = Utility.Create("TextButton", {
+        Size = UDim2.fromOffset(66, 22),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Text = Locale.T("ClearAll"),
+        Font = Themes.FontBold,
+        TextSize = 10,
+        AutoButtonColor = false,
+        ZIndex = 148,
+        Parent = hdr,
+    })
+    Themes.Register(clearBtn, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+    Utility.Corner(clearBtn, 6)
+
+    local sep = Utility.Create("Frame", {
+        Size = UDim2.new(1, -16, 0, 1),
+        Position = UDim2.new(0, 8, 0, 36),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.55,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    Themes.Register(sep, { BackgroundColor3 = "Border" })
+
+    local scroll = Utility.Create("ScrollingFrame", {
+        Size = UDim2.new(1, 0, 1, -38),
+        Position = UDim2.new(0, 0, 0, 38),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    Themes.Register(scroll, { ScrollBarImageColor3 = "Accent" })
+    Utility.Padding(scroll, 8, 10, 10, 10)
+    Utility.ListLayout(scroll, 6)
+
+    local function renderHistory()
+        for _, c in ipairs(scroll:GetChildren()) do
+            if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+        end
+        local list = notifSystem and notifSystem:GetHistory() or {}
+        if #list == 0 then
+            local empty = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 60),
+                BackgroundTransparency = 1,
+                Text = Locale.T("NoNotifications"),
+                Font = Themes.Font,
+                TextSize = 12,
+                ZIndex = 148,
+                Parent = scroll,
+            })
+            Themes.Register(empty, { TextColor3 = "TextDim" })
+            return
+        end
+
+        for _, entry in ipairs(list) do
+            local row = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                ZIndex = 148,
+                Parent = scroll,
+            })
+            Themes.Register(row, { BackgroundColor3 = "InputBackground" })
+            Utility.Corner(row, 7)
+            Utility.Stroke(row, Themes.GetColor("Border"), 1, 0.45)
+
+            local col = Themes.GetColor(entry.Token or "Accent")
+            local bar = Utility.Create("Frame", {
+                Size = UDim2.new(0, 3, 1, -10),
+                Position = UDim2.new(0, 0, 0, 5),
+                BackgroundColor3 = col,
+                BorderSizePixel = 0,
+                ZIndex = 149,
+                Parent = row,
+            })
+            Utility.Corner(bar, 2)
+
+            local inner = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                ZIndex = 149,
+                Parent = row,
+            })
+            Utility.Padding(inner, 7, 8, 7, 10)
+            Utility.ListLayout(inner, 2)
+
+            local topRow = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 14),
+                BackgroundTransparency = 1,
+                ZIndex = 150,
+                Parent = inner,
+            })
+            local tLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -52, 1, 0),
+                BackgroundTransparency = 1,
+                Text = entry.Title or "Notification",
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 150,
+                Parent = topRow,
+            })
+            Themes.Register(tLbl, { TextColor3 = "Text" })
+
+            local timeLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 50, 1, 0),
+                Position = UDim2.new(1, -50, 0, 0),
+                BackgroundTransparency = 1,
+                Text = entry.TimeStr or "",
+                Font = Themes.FontMono,
+                TextSize = 9,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 150,
+                Parent = topRow,
+            })
+            Themes.Register(timeLbl, { TextColor3 = "TextDim" })
+
+            if entry.Description and entry.Description ~= "" then
+                local dLbl = Utility.Create("TextLabel", {
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    Text = entry.Description,
+                    Font = Themes.Font,
+                    TextSize = 10,
+                    TextWrapped = true,
+                    RichText = true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 150,
+                    Parent = inner,
+                })
+                Themes.Register(dLbl, { TextColor3 = "TextMuted" })
+            end
+        end
+    end
+
+    clearBtn.MouseButton1Click:Connect(function()
+        Utility.PlaySound("Click")
+        if notifSystem then notifSystem:ClearHistory() end
+        renderHistory()
+    end)
+
+    renderHistory()
 end
 
 return Popovers

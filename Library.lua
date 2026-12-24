@@ -1261,42 +1261,42 @@ function Themes.RegisterCallback(fn)
     pcall(fn, Themes.Current)
 end
 
-function Themes.Refresh()
+function Themes.Refresh(animate)
     local cur = Themes.Current
+    local useAnim = (animate == true)
     for i = #Themes._registry, 1, -1 do
         local item = Themes._registry[i]
-        if not item.Instance or not item.Instance.Parent then
-            -- Keep if temporarily unparented? Only clean if Destroyed (parent == nil and no class?)
-            -- Actually check pcall for Name
-            local ok = pcall(function() return item.Instance.ClassName end)
-            if not ok then
-                table.remove(Themes._registry, i)
-            else
-                for prop, token in pairs(item.Properties) do
-                    local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
-                    if val ~= nil then
+        local ok = item.Instance and pcall(function() return item.Instance.ClassName end)
+        if not ok then
+            table.remove(Themes._registry, i)
+        else
+            local tweenProps = useAnim and {} or nil
+            local hasTweenable = false
+            for prop, token in pairs(item.Properties) do
+                local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
+                if val ~= nil then
+                    if useAnim and (typeof(val) == "Color3" or type(val) == "number") and item.Instance.Parent ~= nil then
+                        tweenProps[prop] = val
+                        hasTweenable = true
+                    else
                         pcall(function() item.Instance[prop] = val end)
                     end
                 end
             end
-        else
-            for prop, token in pairs(item.Properties) do
-                local val = (type(token) == "function") and token(cur) or Themes.GetColor(token)
-                if val ~= nil then
-                    pcall(function() item.Instance[prop] = val end)
-                end
+            if hasTweenable then
+                Utility.Tween(item.Instance, 0.28, tweenProps, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
             end
         end
     end
 
     for _, fn in ipairs(Themes._callbacks) do
-        pcall(fn, cur)
+        pcall(fn, cur, useAnim)
     end
 
     Themes.OnThemeChanged:Fire(cur, Themes.CurrentName)
 end
 
-function Themes.Apply(themeOrName)
+function Themes.Apply(themeOrName, instant)
     local source = nil
     if type(themeOrName) == "string" then
         source = Themes.BuiltIn[themeOrName]
@@ -1339,7 +1339,7 @@ function Themes.Apply(themeOrName)
     if source.OutlineColor then Themes.Current.Border = source.OutlineColor end
     if source.FontColor then Themes.Current.Text = source.FontColor end
 
-    Themes.Refresh()
+    Themes.Refresh(instant ~= true)
     return true
 end
 
@@ -2348,6 +2348,158 @@ return Icons
 end
 
 -- ============================================================================
+-- MODULE: Core/Locale
+-- ============================================================================
+__exium_modules["Core/Locale"] = function()
+-- ExiumHub UI Library | Core/Locale.lua
+-- Reactive multi-language localization system (EN / TR) with instant live UI updates
+
+local Utility = __exium_require("Core/Utility")
+
+local Locale = {
+    Language = "EN",
+    _registry = {},
+    _callbacks = {},
+    OnLanguageChanged = Utility.Signal.new(),
+}
+
+Locale.Strings = {
+    EN = {
+        SearchPlaceholder = "Search... (Ctrl+K)",
+        CommandPaletteTip = "Command Palette (Ctrl+K)",
+        CommandPalettePlaceholder = "Search features, tabs, themes... (Esc to close)",
+        MinimizeTip = "Minimize Window",
+        CloseTip = "Hide Menu",
+        SidebarCollapseTip = "Toggle Compact Sidebar",
+        NotifHistoryTip = "Notification History",
+        NotificationsTitle = "Notifications",
+        ClearAll = "Clear All",
+        NoNotifications = "No notifications yet",
+        FavoritesTab = "Favorites",
+        FavoritesGroup = "Pinned Controls",
+        FavoritesEmpty = "Right-click any toggle, slider or button to pin it here.",
+        PinToFavorites = "Pin to Favorites",
+        UnpinFromFavorites = "Unpin from Favorites",
+        HoverToPause = "Hover to pause",
+        SupportedGames = "Supported Games",
+        CopyDiscordInvite = "Copy Discord Invite",
+        InviteCopied = "Invite Copied!",
+        KeyRemaining = "Key Remaining",
+        NoActiveKey = "No Active Key",
+        LifetimeAccess = "Lifetime Access",
+        SiteAccount = "Site Account",
+        MaybeLater = "Maybe Later",
+        CreateFreeAccount = "Create Free Account",
+        PromoTitle = "Create an ExiumHub Account!",
+        PromoSubtitle = "Sign up free on exium-hub.vercel.app & unlock prizes",
+        DragToRotate = "Drag to rotate 3D preview",
+        KeybindsHeader = "KEYBINDS",
+        NoActiveKeybinds = "No active keybinds",
+        NoMatchingResults = "No matching results",
+        Copy = "Copy",
+        Copied = "Copied!",
+    },
+    TR = {
+        SearchPlaceholder = "Ara... (Ctrl+K)",
+        CommandPaletteTip = "Komut Paleti (Ctrl+K)",
+        CommandPalettePlaceholder = "Ozellik, sekme, tema ara... (Kapat: Esc)",
+        MinimizeTip = "Pencereyi Kucult",
+        CloseTip = "Menuyu Gizle",
+        SidebarCollapseTip = "Yan Menuyu Daralt / Genislet",
+        NotifHistoryTip = "Bildirim Gecmisi",
+        NotificationsTitle = "Bildirimler",
+        ClearAll = "Temizle",
+        NoNotifications = "Henuz bildirim yok",
+        FavoritesTab = "Favoriler",
+        FavoritesGroup = "Sabitlenen Kontroller",
+        FavoritesEmpty = "Herhangi bir kontrole sag tiklayip buraya sabitleyebilirsin.",
+        PinToFavorites = "Favorilere Sabitle",
+        UnpinFromFavorites = "Favorilerden Kaldir",
+        HoverToPause = "Durdurmak icin uzerine gel",
+        SupportedGames = "Desteklenen Oyunlar",
+        CopyDiscordInvite = "Discord Davetini Kopyala",
+        InviteCopied = "Davet Kopyalandi!",
+        KeyRemaining = "Kalan Key Suresi",
+        NoActiveKey = "Aktif Key Yok",
+        LifetimeAccess = "Omur Boyu Erisim",
+        SiteAccount = "Site Hesabi",
+        MaybeLater = "Daha Sonra",
+        CreateFreeAccount = "Ucretsiz Hesap Olustur",
+        PromoTitle = "ExiumHub Hesabi Olustur!",
+        PromoSubtitle = "exium-hub.vercel.app uzerinden uye ol ve oduller kazan",
+        DragToRotate = "3D onizlemeyi dondurmek icin surukle",
+        KeybindsHeader = "TUS ATAMALARI",
+        NoActiveKeybinds = "Aktif tus atamasi yok",
+        NoMatchingResults = "Eslesen sonuc yok",
+        Copy = "Kopyala",
+        Copied = "Kopyalandi!",
+    },
+}
+
+function Locale.T(key, fallback)
+    local dict = Locale.Strings[Locale.Language] or Locale.Strings.EN
+    return dict[key] or Locale.Strings.EN[key] or fallback or tostring(key)
+end
+
+function Locale.Register(instance, key, prop)
+    if not instance then return instance end
+    prop = prop or "Text"
+    table.insert(Locale._registry, {
+        Instance = instance,
+        Key = key,
+        Prop = prop,
+    })
+    pcall(function()
+        instance[prop] = Locale.T(key)
+    end)
+    return instance
+end
+
+function Locale.RegisterCallback(fn)
+    if type(fn) == "function" then
+        table.insert(Locale._callbacks, fn)
+    end
+end
+
+function Locale.SetLanguage(lang)
+    local code = string.upper(tostring(lang or "EN"))
+    if not Locale.Strings[code] then
+        code = "EN"
+    end
+    Locale.Language = code
+
+    for i = #Locale._registry, 1, -1 do
+        local item = Locale._registry[i]
+        local ok = pcall(function() return item.Instance.ClassName end)
+        if not ok then
+            table.remove(Locale._registry, i)
+        else
+            pcall(function()
+                item.Instance[item.Prop] = Locale.T(item.Key)
+            end)
+        end
+    end
+
+    for _, fn in ipairs(Locale._callbacks) do
+        pcall(fn, code)
+    end
+    Locale.OnLanguageChanged:Fire(code)
+    return code
+end
+
+function Locale.AddTranslations(langCode, tbl)
+    local code = string.upper(tostring(langCode or ""))
+    if code == "" or type(tbl) ~= "table" then return end
+    Locale.Strings[code] = Locale.Strings[code] or {}
+    for k, v in pairs(tbl) do
+        Locale.Strings[code][k] = v
+    end
+end
+
+return Locale
+end
+
+-- ============================================================================
 -- MODULE: Systems/Notifications
 -- ============================================================================
 __exium_modules["Systems/Notifications"] = function()
@@ -2367,6 +2519,9 @@ function Notifications.new(screenGui, side, connMgr)
         _side = (side == "Left") and "Left" or "Right",
         _connMgr = connMgr,
         _active = {},
+        _history = {},
+        _unread = 0,
+        OnHistoryChanged = Utility.Signal.new(),
     }, Notifications)
 
     local isLeft = (self._side == "Left")
@@ -2429,6 +2584,21 @@ function Notifications:Notify(arg1, arg2)
     local accentColor = Themes.GetColor(meta.Token)
     local iconInput = cfg.Icon or meta.Icon
     local buttons = cfg.Buttons
+
+    -- Record into Notification History Center (max 40 recent)
+    table.insert(self._history, 1, {
+        Title = title,
+        Description = desc,
+        Type = kind,
+        Token = meta.Token,
+        Icon = iconInput,
+        TimeStr = os.date("%H:%M:%S"),
+    })
+    if #self._history > 40 then
+        table.remove(self._history)
+    end
+    self._unread += 1
+    self.OnHistoryChanged:Fire(self._history, self._unread)
 
     Utility.PlaySound("Notify", 0.18)
 
@@ -2697,6 +2867,25 @@ function Notifications:Notify(arg1, arg2)
         Dismiss = dismiss,
         Frame = card,
     }
+end
+
+function Notifications:GetHistory()
+    return self._history
+end
+
+function Notifications:GetUnreadCount()
+    return self._unread
+end
+
+function Notifications:MarkAllRead()
+    self._unread = 0
+    self.OnHistoryChanged:Fire(self._history, 0)
+end
+
+function Notifications:ClearHistory()
+    table.clear(self._history)
+    self._unread = 0
+    self.OnHistoryChanged:Fire(self._history, 0)
 end
 
 function Notifications:ClearAll()
@@ -3731,6 +3920,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 
 local UserInputService = Services.UserInputService
 
@@ -4479,6 +4669,307 @@ function Popovers:OpenKeybindMenu(owner, anchorFrame, currentMode, onSelect)
     end
 end
 
+-- ============================================================================
+-- GENERIC CONTEXT MENU (Right-Click Pin to Favorites, etc.)
+-- ============================================================================
+function Popovers:OpenContextMenu(owner, anchorFrame, items)
+    if self:IsOpenFor(owner) then
+        self:Close(false)
+        return
+    end
+    self:Close(true)
+    if not items or #items == 0 then return end
+
+    local width = 166
+    local height = #items * 28 + 10
+    self._blocker.Visible = true
+    self._currentOwner = owner
+
+    local popup = Utility.Create("Frame", {
+        Name = "ContextMenuPopover",
+        Size = UDim2.fromOffset(width, height),
+        BackgroundTransparency = 0.35,
+        ZIndex = 146,
+        Parent = self._layer,
+    })
+    local sc = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
+    Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
+    Utility.Corner(popup, 8)
+    Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
+    Utility.Padding(popup, 5, 5, 5, 5)
+    Utility.ListLayout(popup, 2)
+    self._current = popup
+
+    -- Position near cursor if available, else anchorFrame
+    local mousePos = UserInputService:GetMouseLocation()
+    local vp = Utility.GetViewportSize()
+    local x = math.clamp(mousePos.X + 4, 8, math.max(8, vp.X - width - 10))
+    local y = math.clamp(mousePos.Y + 4, 8, math.max(8, vp.Y - height - 10))
+    popup.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+
+    Utility.Tween(sc, 0.18, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.16, { BackgroundTransparency = 0.02 })
+
+    for _, item in ipairs(items) do
+        local row = Utility.Create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 147,
+            Parent = popup,
+        })
+        Utility.Corner(row, 6)
+
+        local tx = 8
+        if item.Icon then
+            local ic = Icons.Create(row, item.Icon, 12, Themes.GetColor(item.Color or "Accent"), 148)
+            if ic then
+                ic.Position = UDim2.new(0, 8, 0.5, 0)
+                ic.AnchorPoint = Vector2.new(0, 0.5)
+                tx = 26
+            end
+        end
+
+        Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -(tx + 6), 1, 0),
+            Position = UDim2.new(0, tx, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(item.Text or "Action"),
+            TextColor3 = Themes.GetColor(item.Color or "Text"),
+            Font = Themes.FontBold,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 148,
+            Parent = row,
+        })
+
+        row.MouseEnter:Connect(function()
+            Utility.Tween(row, 0.1, { BackgroundTransparency = 0.2 })
+        end)
+        row.MouseLeave:Connect(function()
+            Utility.Tween(row, 0.1, { BackgroundTransparency = 1 })
+        end)
+        row.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            self:Close(false)
+            if type(item.Callback) == "function" then
+                task.spawn(item.Callback)
+            end
+        end)
+    end
+end
+
+-- ============================================================================
+-- NOTIFICATION HISTORY CENTER POPOVER
+-- ============================================================================
+function Popovers:OpenNotificationCenter(owner, anchorFrame, notifSystem)
+    if self:IsOpenFor(owner) then
+        self:Close(false)
+        return
+    end
+    self:Close(true)
+    if notifSystem then notifSystem:MarkAllRead() end
+
+    local width = 310
+    local height = 310
+    self._blocker.Visible = true
+    self._currentOwner = owner
+
+    local popup = Utility.Create("Frame", {
+        Name = "NotifHistoryPopover",
+        Size = UDim2.fromOffset(width, height),
+        BackgroundTransparency = 0.35,
+        ClipsDescendants = true,
+        ZIndex = 146,
+        Parent = self._layer,
+    })
+    local sc = Utility.Create("UIScale", { Scale = 0.93, Parent = popup })
+    Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
+    Utility.Corner(popup, 10)
+    Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.32)
+    self._current = popup
+    self:_positionPopup(popup, anchorFrame, width, height)
+
+    Utility.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    Utility.Tween(popup, 0.2, { BackgroundTransparency = 0.02 })
+
+    -- Header
+    local hdr = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundTransparency = 1,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    local bellIc = Icons.Create(hdr, "bell", 13, Themes.GetColor("Accent"), 148)
+    if bellIc then
+        bellIc.Position = UDim2.new(0, 12, 0.5, 0)
+        bellIc.AnchorPoint = Vector2.new(0, 0.5)
+    end
+    local hTitle = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -110, 1, 0),
+        Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1,
+        Text = Locale.T("NotificationsTitle"),
+        Font = Themes.FontBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 148,
+        Parent = hdr,
+    })
+    Themes.Register(hTitle, { TextColor3 = "Text" })
+
+    local clearBtn = Utility.Create("TextButton", {
+        Size = UDim2.fromOffset(66, 22),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Text = Locale.T("ClearAll"),
+        Font = Themes.FontBold,
+        TextSize = 10,
+        AutoButtonColor = false,
+        ZIndex = 148,
+        Parent = hdr,
+    })
+    Themes.Register(clearBtn, { BackgroundColor3 = "SurfaceHover", TextColor3 = "TextMuted" })
+    Utility.Corner(clearBtn, 6)
+
+    local sep = Utility.Create("Frame", {
+        Size = UDim2.new(1, -16, 0, 1),
+        Position = UDim2.new(0, 8, 0, 36),
+        BorderSizePixel = 0,
+        BackgroundTransparency = 0.55,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    Themes.Register(sep, { BackgroundColor3 = "Border" })
+
+    local scroll = Utility.Create("ScrollingFrame", {
+        Size = UDim2.new(1, 0, 1, -38),
+        Position = UDim2.new(0, 0, 0, 38),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ZIndex = 147,
+        Parent = popup,
+    })
+    Themes.Register(scroll, { ScrollBarImageColor3 = "Accent" })
+    Utility.Padding(scroll, 8, 10, 10, 10)
+    Utility.ListLayout(scroll, 6)
+
+    local function renderHistory()
+        for _, c in ipairs(scroll:GetChildren()) do
+            if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+        end
+        local list = notifSystem and notifSystem:GetHistory() or {}
+        if #list == 0 then
+            local empty = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 60),
+                BackgroundTransparency = 1,
+                Text = Locale.T("NoNotifications"),
+                Font = Themes.Font,
+                TextSize = 12,
+                ZIndex = 148,
+                Parent = scroll,
+            })
+            Themes.Register(empty, { TextColor3 = "TextDim" })
+            return
+        end
+
+        for _, entry in ipairs(list) do
+            local row = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                ZIndex = 148,
+                Parent = scroll,
+            })
+            Themes.Register(row, { BackgroundColor3 = "InputBackground" })
+            Utility.Corner(row, 7)
+            Utility.Stroke(row, Themes.GetColor("Border"), 1, 0.45)
+
+            local col = Themes.GetColor(entry.Token or "Accent")
+            local bar = Utility.Create("Frame", {
+                Size = UDim2.new(0, 3, 1, -10),
+                Position = UDim2.new(0, 0, 0, 5),
+                BackgroundColor3 = col,
+                BorderSizePixel = 0,
+                ZIndex = 149,
+                Parent = row,
+            })
+            Utility.Corner(bar, 2)
+
+            local inner = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                ZIndex = 149,
+                Parent = row,
+            })
+            Utility.Padding(inner, 7, 8, 7, 10)
+            Utility.ListLayout(inner, 2)
+
+            local topRow = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 14),
+                BackgroundTransparency = 1,
+                ZIndex = 150,
+                Parent = inner,
+            })
+            local tLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -52, 1, 0),
+                BackgroundTransparency = 1,
+                Text = entry.Title or "Notification",
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 150,
+                Parent = topRow,
+            })
+            Themes.Register(tLbl, { TextColor3 = "Text" })
+
+            local timeLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(0, 50, 1, 0),
+                Position = UDim2.new(1, -50, 0, 0),
+                BackgroundTransparency = 1,
+                Text = entry.TimeStr or "",
+                Font = Themes.FontMono,
+                TextSize = 9,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 150,
+                Parent = topRow,
+            })
+            Themes.Register(timeLbl, { TextColor3 = "TextDim" })
+
+            if entry.Description and entry.Description ~= "" then
+                local dLbl = Utility.Create("TextLabel", {
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    Text = entry.Description,
+                    Font = Themes.Font,
+                    TextSize = 10,
+                    TextWrapped = true,
+                    RichText = true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 150,
+                    Parent = inner,
+                })
+                Themes.Register(dLbl, { TextColor3 = "TextMuted" })
+            end
+        end
+    end
+
+    clearBtn.MouseButton1Click:Connect(function()
+        Utility.PlaySound("Click")
+        if notifSystem then notifSystem:ClearHistory() end
+        renderHistory()
+    end)
+
+    renderHistory()
+end
+
 return Popovers
 end
 
@@ -5091,6 +5582,221 @@ return KeySystem
 end
 
 -- ============================================================================
+-- MODULE: Systems/Splash
+-- ============================================================================
+__exium_modules["Systems/Splash"] = function()
+-- ExiumHub UI Library | Systems/Splash.lua
+-- Animated ExiumHub loading / splash screen with progress bar, glow, and step labels
+
+local Utility = __exium_require("Core/Utility")
+local Themes = __exium_require("Core/Themes")
+local Icons = __exium_require("Core/Icons")
+
+local Splash = {}
+
+function Splash.Show(library, cfg)
+    cfg = cfg or {}
+    local title = tostring(cfg.Title or "ExiumHub")
+    local subtitle = tostring(cfg.Subtitle or "Loading UI Framework...")
+    local duration = tonumber(cfg.Duration) or 1.65
+    local manual = (cfg.Manual == true)
+    local steps = cfg.Steps or {
+        "Initializing ExiumHub Core...",
+        "Loading Themes & Lucide Icons...",
+        "Preparing Components & HUD...",
+        "Ready!",
+    }
+
+    local backdrop = Utility.Create("Frame", {
+        Name = "ExiumSplash",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 1,
+        ZIndex = 190,
+        Parent = library._gui,
+    })
+
+    -- Soft outer drop shadow
+    local shadow = Utility.Create("ImageLabel", {
+        Name = "DropShadow",
+        Size = UDim2.fromOffset(396, 224),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://6014261993",
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ImageTransparency = 0.5,
+        ScaleType = Enum.ScaleType.Slice,
+        SliceCenter = Rect.new(49, 49, 450, 450),
+        ZIndex = 191,
+        Parent = backdrop,
+    })
+
+    local card = Utility.Create("Frame", {
+        Name = "SplashCard",
+        Size = UDim2.fromOffset(348, 174),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        ClipsDescendants = true,
+        ZIndex = 192,
+        Parent = backdrop,
+    })
+    Themes.Register(card, { BackgroundColor3 = "Background" })
+    Utility.Corner(card, 14)
+    local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.25)
+    Themes.Register(stroke, { Color = "Border" })
+    local scale = Utility.Create("UIScale", { Scale = 0.88, Parent = card })
+
+    -- Top inset glowing accent ridge
+    local topGlow = Utility.Create("Frame", {
+        Size = UDim2.new(1, -28, 0, 2),
+        Position = UDim2.new(0, 14, 0, 0),
+        BorderSizePixel = 0,
+        ZIndex = 194,
+        Parent = card,
+    })
+    Themes.Register(topGlow, { BackgroundColor3 = "Accent" })
+    Utility.Corner(topGlow, 2)
+    local tgGrad = Utility.Gradient(topGlow, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+    tgGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.12, 0),
+        NumberSequenceKeypoint.new(0.88, 0),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+
+    -- Ambient top radial sheen
+    local ambient = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 76),
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.86,
+        BorderSizePixel = 0,
+        ZIndex = 192,
+        Parent = card,
+    })
+    Utility.Corner(ambient, 14)
+    local ambGrad = Utility.Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = ambient,
+    })
+
+    -- Centered Brand Emblem
+    local logo = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(44, 44),
+        Position = UDim2.new(0.5, 0, 0, 22),
+        AnchorPoint = Vector2.new(0.5, 0),
+        ZIndex = 194,
+        Parent = card,
+    })
+    Themes.Register(logo, { BackgroundColor3 = "Accent" })
+    Utility.Corner(logo, 11)
+    Utility.Gradient(logo, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 45)
+    local ic = Icons.Create(logo, cfg.Icon or "terminal", 22, Color3.fromRGB(255, 255, 255), 195)
+    if ic then
+        ic.Position = UDim2.fromScale(0.5, 0.5)
+        ic.AnchorPoint = Vector2.new(0.5, 0.5)
+    end
+
+    local titleLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -32, 0, 20),
+        Position = UDim2.new(0, 16, 0, 74),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Themes.FontBold,
+        TextSize = 16,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 194,
+        Parent = card,
+    })
+    Themes.Register(titleLbl, { TextColor3 = "Text" })
+
+    local statusLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -32, 0, 15),
+        Position = UDim2.new(0, 16, 0, 96),
+        BackgroundTransparency = 1,
+        Text = subtitle,
+        Font = Themes.Font,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 194,
+        Parent = card,
+    })
+    Themes.Register(statusLbl, { TextColor3 = "TextMuted" })
+
+    -- Animated Progress Bar
+    local track = Utility.Create("Frame", {
+        Size = UDim2.new(1, -48, 0, 6),
+        Position = UDim2.new(0.5, 0, 1, -28),
+        AnchorPoint = Vector2.new(0.5, 0),
+        ClipsDescendants = true,
+        ZIndex = 194,
+        Parent = card,
+    })
+    Themes.Register(track, { BackgroundColor3 = "InputBackground" })
+    Utility.Corner(track, 3)
+
+    local fill = Utility.Create("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        ZIndex = 195,
+        Parent = track,
+    })
+    Themes.Register(fill, { BackgroundColor3 = "Accent" })
+    Utility.Corner(fill, 3)
+    Utility.Gradient(fill, Themes.GetColor("Accent"), Themes.GetColor("AccentSecondary"), 0)
+
+    -- Animate in
+    Utility.Tween(backdrop, 0.22, { BackgroundTransparency = 0.45 })
+    Utility.Tween(scale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+    local closed = false
+    local obj = {}
+
+    function obj:SetProgress(pct, text)
+        if closed then return end
+        local p = math.clamp(tonumber(pct) or 0, 0, 1)
+        Utility.Tween(fill, 0.24, { Size = UDim2.new(p, 0, 1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        if text then
+            statusLbl.Text = tostring(text)
+        end
+    end
+
+    function obj:Close()
+        if closed then return end
+        closed = true
+        Utility.Tween(backdrop, 0.24, { BackgroundTransparency = 1 })
+        Utility.Tween(shadow, 0.2, { ImageTransparency = 1 })
+        Utility.Tween(scale, 0.24, { Scale = 0.90 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        task.delay(0.26, function()
+            if backdrop and backdrop.Parent then
+                backdrop:Destroy()
+            end
+        end)
+    end
+
+    if not manual then
+        local stepCount = math.max(#steps, 1)
+        local stepDelay = duration / stepCount
+        for i, label in ipairs(steps) do
+            if closed or library.Unloaded then break end
+            obj:SetProgress(i / stepCount, label)
+            task.wait(stepDelay)
+        end
+        task.wait(0.18)
+        obj:Close()
+        task.wait(0.22)
+    end
+
+    return obj
+end
+
+return Splash
+end
+
+-- ============================================================================
 -- MODULE: Components/Elements
 -- ============================================================================
 __exium_modules["Components/Elements"] = function()
@@ -5101,6 +5807,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 
 local UserInputService = Services.UserInputService
 local Players = Services.Players
@@ -5200,6 +5907,34 @@ local function registerSearchable(ctx, holder, labelText)
             Tab = ctx.Tab,
             Groupbox = ctx.Groupbox,
         })
+    end
+end
+
+-- Helper to bind Right-Click -> Pin / Unpin to Favorites Tab
+local function bindFavoritePin(ctx, triggerGui, favSpec)
+    if not triggerGui or not ctx.Window or ctx.IsFavorites then return end
+    if not ctx.Window.ToggleFavorite then return end
+    local function openPinMenu()
+        local isPinned = ctx.Window:IsFavorited(favSpec.Id)
+        ctx.Library._popovers:OpenContextMenu(favSpec, triggerGui, {
+            {
+                Text = isPinned and Locale.T("UnpinFromFavorites") or Locale.T("PinToFavorites"),
+                Icon = "star",
+                Color = isPinned and "Warning" or "Accent",
+                Callback = function()
+                    ctx.Window:ToggleFavorite(favSpec)
+                end,
+            },
+        })
+    end
+    if triggerGui:IsA("GuiButton") then
+        triggerGui.MouseButton2Click:Connect(openPinMenu)
+    else
+        triggerGui.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton2 then
+                openPinMenu()
+            end
+        end)
     end
 end
 
@@ -5681,8 +6416,14 @@ function Elements.Attach(target, containerFrame, ctx)
         attachAddonHost(toggle, addonHolder, ctx)
         if cfg.Tooltip then toggle:AddTooltip(cfg.Tooltip) end
         registerSearchable(ctx, row, text)
+        bindFavoritePin(ctx, row, {
+            Id = "Toggle_" .. tostring(idx or text),
+            Kind = "Toggle",
+            Title = text,
+            Source = toggle,
+        })
 
-        if idx then lib.Toggles[idx] = toggle end
+        if idx and not ctx.IsFavorites then lib.Toggles[idx] = toggle end
         return toggle
     end
 
@@ -5945,8 +6686,16 @@ function Elements.Attach(target, containerFrame, ctx)
         render(false)
         if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
         registerSearchable(ctx, holder, text)
+        bindFavoritePin(ctx, holder, {
+            Id = "Slider_" .. tostring(idx or text),
+            Kind = "Slider",
+            Title = text,
+            Source = slider,
+            Suffix = suffix,
+            Prefix = prefix,
+        })
 
-        if idx then lib.Options[idx] = slider end
+        if idx and not ctx.IsFavorites then lib.Options[idx] = slider end
         return slider
     end
 
@@ -6659,6 +7408,14 @@ function Elements.Attach(target, containerFrame, ctx)
 
             if bCfg.Tooltip then btnObj:AddTooltip(bCfg.Tooltip) end
             registerSearchable(ctx, row, text)
+            bindFavoritePin(ctx, btn, {
+                Id = "Button_" .. text,
+                Kind = "Button",
+                Title = text,
+                Callback = fn,
+                Risky = risky,
+                Primary = primary,
+            })
 
             -- Allow chaining :AddButton(...) for dual side-by-side buttons!
             if not isSub then
@@ -7439,10 +8196,10 @@ function Elements.Attach(target, containerFrame, ctx)
         Themes.Register(titleLbl, { TextColor3 = "TextMuted" })
 
         local hintLbl = Utility.Create("TextLabel", {
-            Size = UDim2.new(0, 108, 1, 0),
-            Position = UDim2.new(1, -108, 0, 0),
+            Size = UDim2.new(0, 140, 1, 0),
+            Position = UDim2.new(1, -140, 0, 0),
             BackgroundTransparency = 1,
-            Text = "Hover to pause",
+            Text = Locale.T("HoverToPause"),
             Font = Themes.Font,
             TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Right,
@@ -7450,6 +8207,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = headerRow,
         })
         Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+        Locale.Register(hintLbl, "HoverToPause")
 
         local viewport = Utility.Create("Frame", {
             Name = "MarqueeViewport",
@@ -7716,13 +8474,14 @@ function Elements.Attach(target, containerFrame, ctx)
                 Size = UDim2.new(0, 0, 1, 0),
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundTransparency = 1,
-                Text = "Copy Discord Invite",
+                Text = Locale.T("CopyDiscordInvite"),
                 TextColor3 = Color3.fromRGB(255, 255, 255),
                 Font = Themes.FontBold,
                 TextSize = 11,
                 ZIndex = 13,
                 Parent = ctaInner,
             })
+            Locale.Register(copyLbl, "CopyDiscordInvite")
 
             btn.MouseEnter:Connect(function()
                 Utility.Tween(stroke, 0.16, { Transparency = 0.25 })
@@ -7969,7 +8728,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Size = UDim2.new(0.5, 0, 0, 16),
             Position = UDim2.new(0, 28, 0, 62),
             BackgroundTransparency = 1,
-            Text = "Key Remaining",
+            Text = Locale.T("KeyRemaining"),
             Font = Themes.Font,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -7977,6 +8736,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = card,
         })
         Themes.Register(keyTitle, { TextColor3 = "TextMuted" })
+        Locale.Register(keyTitle, "KeyRemaining")
 
         local timerLbl = Utility.Create("TextLabel", {
             Size = UDim2.new(0.5, -10, 0, 16),
@@ -8145,6 +8905,267 @@ function Elements.Attach(target, containerFrame, ctx)
 
         return accountObj
     end
+
+    -- 23. ADD 3D VIEWPORT / CHARACTER PREVIEW (Interactive 360° Drag + Overlay Style Preview!)
+    function target:AddViewport(cfg)
+        cfg = cfg or {}
+        local height = tonumber(cfg.Height) or 220
+        local autoRotate = (cfg.AutoRotate ~= false)
+        local targetModel = cfg.Model
+
+        local card = Utility.Create("Frame", {
+            Name = "ViewportPreviewCard",
+            Size = UDim2.new(1, 0, 0, height),
+            ClipsDescendants = true,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(card, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(card, 9)
+        local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
+        Themes.Register(stroke, { Color = "Border" })
+
+        -- Subtle top-to-bottom studio backdrop gradient
+        Utility.Create("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(185, 195, 220)),
+            }),
+            Rotation = 90,
+            Parent = card,
+        })
+
+        local vp = Utility.Create("ViewportFrame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Ambient = Color3.fromRGB(185, 195, 220),
+            LightColor = Color3.fromRGB(255, 255, 255),
+            LightDirection = Vector3.new(-1, -1.2, -1),
+            ZIndex = 11,
+            Parent = card,
+        })
+
+        local worldModel = Utility.Create("WorldModel", { Parent = vp })
+        local cam = Utility.Create("Camera", { FieldOfView = 42, Parent = vp })
+        vp.CurrentCamera = cam
+
+        -- Overlay Preview Layer (2D Box / Name / Health / Distance preview right on the 3D avatar!)
+        local overlayLayer = Utility.Create("Frame", {
+            Name = "PreviewOverlay",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            ZIndex = 13,
+            Parent = card,
+        })
+
+        local previewColor = cfg.Color or Themes.GetColor("Accent")
+        local boxW, boxH = 88, 134
+
+        local boxFrame = Utility.Create("Frame", {
+            Name = "BoxFrame",
+            Size = UDim2.fromOffset(boxW, boxH),
+            Position = UDim2.new(0.5, 0, 0.5, -2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = previewColor,
+            BackgroundTransparency = 0.92,
+            Visible = (cfg.ShowBox == true),
+            ZIndex = 13,
+            Parent = overlayLayer,
+        })
+        local boxStroke = Utility.Stroke(boxFrame, previewColor, 1.5, 0.05)
+
+        local nameLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 14),
+            Position = UDim2.new(0.5, 0, 0.5, -(boxH / 2) - 18),
+            AnchorPoint = Vector2.new(0.5, 0),
+            BackgroundTransparency = 1,
+            Text = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character",
+            TextColor3 = previewColor,
+            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+            TextStrokeTransparency = 0.35,
+            Font = Themes.FontBold,
+            TextSize = 11,
+            Visible = (cfg.ShowName == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+
+        local distLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 13),
+            Position = UDim2.new(0.5, 0, 0.5, (boxH / 2) + 4),
+            AnchorPoint = Vector2.new(0.5, 0),
+            BackgroundTransparency = 1,
+            Text = "24.5m",
+            TextColor3 = Color3.fromRGB(226, 232, 240),
+            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+            TextStrokeTransparency = 0.35,
+            Font = Themes.FontMono,
+            TextSize = 10,
+            Visible = (cfg.ShowDistance == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+
+        local hpTrack = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(4, boxH),
+            Position = UDim2.new(0.5, -(boxW / 2) - 9, 0.5, -2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.fromRGB(15, 23, 42),
+            BackgroundTransparency = 0.25,
+            Visible = (cfg.ShowHealth == true),
+            ZIndex = 14,
+            Parent = overlayLayer,
+        })
+        Utility.Corner(hpTrack, 2)
+        local hpFill = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0.85, 0),
+            Position = UDim2.new(0, 0, 1, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            BackgroundColor3 = Themes.GetColor("Success"),
+            BorderSizePixel = 0,
+            ZIndex = 15,
+            Parent = hpTrack,
+        })
+        Utility.Corner(hpFill, 2)
+
+        -- Bottom hint bar
+        local hintLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -16, 0, 16),
+            Position = UDim2.new(0, 8, 1, -20),
+            BackgroundTransparency = 1,
+            Text = Locale.T("DragToRotate"),
+            Font = Themes.Font,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 15,
+            Parent = card,
+        })
+        Themes.Register(hintLbl, { TextColor3 = "TextDim" })
+        Locale.Register(hintLbl, "DragToRotate")
+
+        local clonedRig = nil
+        local centerPoint = Vector3.new(0, 0, 0)
+        local camDistance = 6.2
+        local yaw = math.rad(20)
+        local dragging = false
+        local lastX = 0
+
+        local function loadCharacterModel(srcModel)
+            if clonedRig and clonedRig.Parent then
+                clonedRig:Destroy()
+                clonedRig = nil
+            end
+            local source = srcModel or (Players.LocalPlayer and Players.LocalPlayer.Character)
+            if not source then return false end
+
+            local prevArch = source.Archivable
+            source.Archivable = true
+            local ok, clone = pcall(function() return source:Clone() end)
+            source.Archivable = prevArch
+            if not ok or not clone then return false end
+
+            -- Strip scripts / sounds / forcefields for clean static preview
+            for _, d in ipairs(clone:GetDescendants()) do
+                if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then
+                    d:Destroy()
+                elseif d:IsA("BasePart") then
+                    d.Anchored = true
+                    d.CanCollide = false
+                end
+            end
+
+            clone.Parent = worldModel
+            clonedRig = clone
+
+            local okBox, cf, size = pcall(function() return clone:GetBoundingBox() end)
+            if okBox and cf and size then
+                centerPoint = cf.Position
+                local maxDim = math.max(size.X, size.Y, size.Z, 4)
+                camDistance = maxDim * 1.18
+            else
+                local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChildWhichIsA("BasePart")
+                centerPoint = root and root.Position or Vector3.new(0, 0, 0)
+                camDistance = 6.2
+            end
+            return true
+        end
+
+        -- Try initial load & retry when character spawns
+        task.spawn(function()
+            if not loadCharacterModel(targetModel) and Players.LocalPlayer then
+                local char = Players.LocalPlayer.CharacterAdded:Wait()
+                task.wait(0.4)
+                if card and card.Parent and not lib.Unloaded then
+                    loadCharacterModel(char)
+                end
+            end
+        end)
+
+        -- Drag horizontally to spin 3D preview
+        card.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                lastX = inp.Position.X
+            end
+        end)
+        lib._connMgr:Add(UserInputService.InputChanged:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                local dx = inp.Position.X - lastX
+                lastX = inp.Position.X
+                yaw -= dx * 0.014
+            end
+        end))
+        lib._connMgr:Add(UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end))
+
+        lib._connMgr:Add(RunService.RenderStepped:Connect(function(dt)
+            if not card or not card.Parent or lib.Unloaded then return end
+            if not card.Visible then return end
+            if autoRotate and not dragging then
+                yaw += dt * 0.55
+            end
+            local camPos = centerPoint + Vector3.new(math.sin(yaw) * camDistance, 0.45, math.cos(yaw) * camDistance)
+            cam.CFrame = CFrame.lookAt(camPos, centerPoint)
+        end))
+
+        local vpObj = { Holder = card, Viewport = vp }
+
+        function vpObj:SetPreviewOptions(opts)
+            if type(opts) ~= "table" then return self end
+            if opts.Box ~= nil then boxFrame.Visible = (opts.Box == true) end
+            if opts.Name ~= nil then nameLbl.Visible = (opts.Name == true) end
+            if opts.Health ~= nil then hpTrack.Visible = (opts.Health == true) end
+            if opts.Distance ~= nil then distLbl.Visible = (opts.Distance == true) end
+            if opts.AutoRotate ~= nil then autoRotate = (opts.AutoRotate == true) end
+            if opts.NameText ~= nil then nameLbl.Text = tostring(opts.NameText) end
+            if opts.HealthPercent ~= nil then
+                local pct = math.clamp(tonumber(opts.HealthPercent) or 1, 0, 1)
+                Utility.Tween(hpFill, 0.2, { Size = UDim2.new(1, 0, pct, 0) })
+            end
+            if typeof(opts.Color) == "Color3" then
+                previewColor = opts.Color
+                boxStroke.Color = previewColor
+                boxFrame.BackgroundColor3 = previewColor
+                nameLbl.TextColor3 = previewColor
+            end
+            return self
+        end
+
+        function vpObj:RefreshCharacter(customModel)
+            loadCharacterModel(customModel)
+            return self
+        end
+
+        registerSearchable(ctx, card, cfg.Title or "3D character preview viewport")
+        return vpObj
+    end
+
+    function target:AddCharacterPreview(cfg)
+        return self:AddViewport(cfg)
+    end
 end
 
 return Elements
@@ -8161,6 +9182,7 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 local Elements = __exium_require("Components/Elements")
 
 local Players = Services.Players
@@ -8498,6 +9520,22 @@ function Containers.CreateWindow(library, opts)
         end
     end
 
+    -- Soft Outer Drop Shadow (automatically synced with main Position, Size, and Visible)
+    local dropShadow = Utility.Create("ImageLabel", {
+        Name = "ExiumWindowShadow",
+        Size = UDim2.fromOffset(clampedW + 46, clampedH + 46),
+        Position = UDim2.fromOffset(initPos.X.Offset - 23, initPos.Y.Offset - 23),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://6014261993",
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ImageTransparency = 0.48,
+        ScaleType = Enum.ScaleType.Slice,
+        SliceCenter = Rect.new(49, 49, 450, 450),
+        Visible = autoShow,
+        ZIndex = 1,
+        Parent = library._gui,
+    })
+
     -- Main Window Frame (True 14px rounded corners)
     local main = Utility.Create("Frame", {
         Name = "ExiumWindow",
@@ -8514,8 +9552,42 @@ function Containers.CreateWindow(library, opts)
     })
     Utility.Corner(main, 14)
 
+    local function syncShadow()
+        if not dropShadow or not dropShadow.Parent then return end
+        dropShadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 46, main.Size.Y.Scale, main.Size.Y.Offset + 46)
+        dropShadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 23, main.Position.Y.Scale, main.Position.Y.Offset - 23)
+        dropShadow.Visible = main.Visible
+    end
+    library._connMgr:Add(main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
+    library._connMgr:Add(main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
+    library._connMgr:Add(main:GetPropertyChangedSignal("Visible"):Connect(syncShadow))
+
     local mainStroke = Utility.Stroke(main, Themes.GetColor("Border"), 1, 0.25)
     Themes.Register(mainStroke, { Color = "Border" })
+
+    -- Subtle Ambient Top Glow (ExiumHub signature indigo/blue atmospheric sheen)
+    local ambientGlow = Utility.Create("Frame", {
+        Name = "AmbientGlow",
+        Size = UDim2.new(1, 0, 0, 120),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundTransparency = 0.90,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = main,
+    })
+    Themes.Register(ambientGlow, {
+        BackgroundColor3 = "Accent",
+        BackgroundTransparency = function(cur) return cur.Glass and 0.84 or 0.91 end,
+    })
+    local ambientGrad = Utility.Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(0.55, 0.72),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = ambientGlow,
+    })
 
     -- Liquid Glass Double-Bevel Optics (Auto-activates in Liquid Glass theme!)
     local function syncGlassOptics(cur)
@@ -8674,9 +9746,9 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(footerLbl, { TextColor3 = "TextMuted" })
 
-    -- Right Header Controls: Search Box + Cmd Palette Button + Minimize + Close
+    -- Right Header Controls: Search Box + Sidebar Toggle + Notif Bell + Cmd Palette + Minimize + Close
     local controlsRight = Utility.Create("Frame", {
-        Size = UDim2.new(0, 320, 1, 0),
+        Size = UDim2.new(0, 385, 1, 0),
         Position = UDim2.new(1, -10, 0, 0),
         AnchorPoint = Vector2.new(1, 0),
         BackgroundTransparency = 1,
@@ -8688,7 +9760,7 @@ function Containers.CreateWindow(library, opts)
     local searchInput = nil
     if showSearch then
         local searchWrap = Utility.Create("Frame", {
-            Size = UDim2.fromOffset(168, 28),
+            Size = UDim2.fromOffset(156, 28),
             LayoutOrder = 1,
             ZIndex = 6,
             Parent = controlsRight,
@@ -8709,7 +9781,7 @@ function Containers.CreateWindow(library, opts)
             Position = UDim2.new(0, 24, 0, 0),
             BackgroundTransparency = 1,
             Text = "",
-            PlaceholderText = "Search... (Ctrl+K)",
+            PlaceholderText = Locale.T("SearchPlaceholder"),
             Font = Themes.Font,
             TextSize = 11,
             ClearTextOnFocus = false,
@@ -8718,6 +9790,7 @@ function Containers.CreateWindow(library, opts)
             Parent = searchWrap,
         })
         Themes.Register(searchInput, { TextColor3 = "Text", PlaceholderColor3 = "TextDim" })
+        Locale.Register(searchInput, "SearchPlaceholder", "PlaceholderText")
         searchInput.Focused:Connect(function()
             Utility.Tween(sStroke, 0.14, { Color = Themes.GetColor("Accent"), Transparency = 0.1 })
         end)
@@ -8852,6 +9925,7 @@ function Containers.CreateWindow(library, opts)
 
     -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName)
     local sidebarDisplayLabel = nil
+    local sidebarUsernameLabel = nil
     if showProfile then
         local lp = Players.LocalPlayer
         local siteUser = opts.SiteUsername or (getgenv and getgenv().ExiumUsername) or (lp and lp.DisplayName) or "User"
@@ -8913,6 +9987,7 @@ function Containers.CreateWindow(library, opts)
             Parent = prof,
         })
         Themes.Register(uname, { TextColor3 = "TextDim" })
+        sidebarUsernameLabel = uname
     end
 
     -- Right Content Area
@@ -9005,28 +10080,104 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
+    -- Sliding Active Tab Indicator Pill (glides smoothly vertically to active tab!)
+    local slidingIndicator = Utility.Create("Frame", {
+        Name = "SlidingTabIndicator",
+        Size = UDim2.fromOffset(3, 18),
+        Position = UDim2.fromOffset(8, 18),
+        Visible = false,
+        ZIndex = 10,
+        Parent = sidebar,
+    })
+    Themes.Register(slidingIndicator, { BackgroundColor3 = "Accent" })
+    Utility.Corner(slidingIndicator, 2)
+
+    local sectionHeaders = {}
+    local sidebarCollapsed = false
+    local compactSidebarWidth = 56
+    local profileDispRef = sidebarDisplayLabel
+    local profileUserRef = sidebarUsernameLabel
+
+    function window:SetSidebarCollapsed(collapsed)
+        sidebarCollapsed = (collapsed == true)
+        local targetW = sidebarCollapsed and compactSidebarWidth or sidebarWidth
+        Utility.Tween(sidebar, 0.24, { Size = UDim2.new(0, targetW, 1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        Utility.Tween(pagesHolder, 0.24, {
+            Size = UDim2.new(1, -targetW, 1, 0),
+            Position = UDim2.new(0, targetW, 0, 0),
+        }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+        for _, sec in ipairs(sectionHeaders) do
+            if sec and sec.Parent then sec.Visible = not sidebarCollapsed end
+        end
+        for _, t in ipairs(self._tabs) do
+            t.Label.Visible = not sidebarCollapsed
+            if t.Icon then
+                Utility.Tween(t.Icon, 0.2, {
+                    Position = sidebarCollapsed and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 11, 0.5, 0),
+                    AnchorPoint = sidebarCollapsed and Vector2.new(0.5, 0.5) or Vector2.new(0, 0.5),
+                })
+            end
+        end
+        if profileDispRef then profileDispRef.Visible = not sidebarCollapsed end
+        if profileUserRef then profileUserRef.Visible = not sidebarCollapsed end
+
+        task.delay(0.25, function()
+            if self._activeTab then self:_syncSlidingIndicator(self._activeTab, true) end
+        end)
+    end
+
+    function window:_syncSlidingIndicator(tab, animate)
+        if not tab or not tab.Button or not tab.Button.Parent or not tab.Button.Visible then
+            slidingIndicator.Visible = false
+            return
+        end
+        local relY = (tab.Button.AbsolutePosition.Y - sidebar.AbsolutePosition.Y) + (tab.Button.AbsoluteSize.Y - 18) * 0.5
+        if relY < 2 then relY = 18 end
+        slidingIndicator.Visible = true
+        Utility.Tween(slidingIndicator, animate and 0.24 or 0, {
+            Position = UDim2.fromOffset(sidebarCollapsed and 5 or 8, math.floor(relY + 0.5)),
+        }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    end
+
+    library._connMgr:Add(tabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        if window._activeTab then
+            window:_syncSlidingIndicator(window._activeTab, false)
+        end
+    end))
+
     function window:SelectTab(tab)
         if not tab then return end
+        local switched = (self._activeTab ~= tab)
         self._activeTab = tab
         for _, t in ipairs(self._tabs) do
             local isSel = (t == tab)
             t.Page.Visible = isSel
-            Utility.Tween(t.Button, 0.16, {
+            Utility.Tween(t.Button, 0.18, {
                 BackgroundTransparency = isSel and 0.84 or 1,
             })
             t.Button.BackgroundColor3 = Themes.GetColor("Accent")
-            t.Indicator.Visible = isSel
             t.Label.TextColor3 = isSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
             t.Label.Font = isSel and Themes.FontBold or Themes.Font
             if t.Icon then
                 local col = isSel and Themes.GetColor("Accent") or Themes.GetColor("TextMuted")
                 if t.Icon:IsA("ImageLabel") then
-                    t.Icon.ImageColor3 = col
+                    Utility.Tween(t.Icon, 0.18, { ImageColor3 = col })
                 else
                     t.Icon.TextColor3 = col
                 end
             end
+            -- Smooth page glide-up transition on tab change
+            if isSel and switched and t.PageContainer then
+                t.PageContainer.Position = UDim2.fromOffset(0, 12)
+                Utility.Tween(t.PageContainer, 0.24, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            end
         end
+        task.defer(function()
+            if window._activeTab == tab then
+                window:_syncSlidingIndicator(tab, switched)
+            end
+        end)
     end
 
     Themes.RegisterCallback(function()
@@ -9034,6 +10185,38 @@ function Containers.CreateWindow(library, opts)
             window:SelectTab(window._activeTab)
         end
     end)
+
+    -- Responsive Single-Column / Dual-Column Layout Switcher (Mobile & Narrow Resize Support!)
+    local isSingleColumn = false
+    local function applyResponsiveLayout()
+        local availW = pagesHolder.AbsoluteSize.X
+        if availW <= 0 then return end
+        local wantSingle = (availW < 460)
+        isSingleColumn = wantSingle
+        for _, t in ipairs(window._tabs) do
+            if t.Columns and t.LeftColumn and t.RightColumn then
+                local colLayout = t.Columns:FindFirstChildOfClass("UIListLayout")
+                if wantSingle then
+                    if not colLayout then
+                        Utility.ListLayout(t.Columns, 10)
+                    end
+                    t.LeftColumn.Size = UDim2.new(1, 0, 0, 0)
+                    t.LeftColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.LeftColumn.LayoutOrder = 1
+                    t.RightColumn.Size = UDim2.new(1, 0, 0, 0)
+                    t.RightColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.RightColumn.LayoutOrder = 2
+                else
+                    if colLayout then colLayout:Destroy() end
+                    t.LeftColumn.Size = UDim2.new(0.5, -5, 0, 0)
+                    t.LeftColumn.Position = UDim2.new(0, 0, 0, 0)
+                    t.RightColumn.Size = UDim2.new(0.5, -5, 0, 0)
+                    t.RightColumn.Position = UDim2.new(0.5, 5, 0, 0)
+                end
+            end
+        end
+    end
+    library._connMgr:Add(pagesHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout))
 
     -- Sidebar Section Header (e.g. Window:AddTabSection("COMBAT"))
     function window:AddTabSection(secTitle)
@@ -9044,10 +10227,12 @@ function Containers.CreateWindow(library, opts)
             Font = Themes.FontBold,
             TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = not sidebarCollapsed,
             ZIndex = 6,
             Parent = tabList,
         })
         Themes.Register(lbl, { TextColor3 = "TextDim" })
+        table.insert(sectionHeaders, lbl)
         return lbl
     end
 
@@ -9182,10 +10367,19 @@ function Containers.CreateWindow(library, opts)
             Icon = iconInst,
             Indicator = indicator,
             Page = page,
+            PageContainer = pageContainer,
+            Columns = columns,
             LeftColumn = leftCol,
             RightColumn = rightCol,
             FullSlot = fullSlot,
         }
+
+        if library._tooltip then
+            library._tooltip:Bind(tabBtn, function()
+                if sidebarCollapsed then return tab.Name end
+                return nil
+            end)
+        end
 
         local tabCtx = {
             Library = library,
@@ -9229,11 +10423,150 @@ function Containers.CreateWindow(library, opts)
         end)
 
         table.insert(self._tabs, tab)
+        applyResponsiveLayout()
         if #self._tabs == 1 then
             self:SelectTab(tab)
         end
 
         return tab
+    end
+
+    -- ========================================================================
+    -- FAVORITES / PINNED CONTROLS SYSTEM (Right-Click Pin to Favorites!)
+    -- ========================================================================
+    local favoritesMap = {}
+    local favoritesOrder = {}
+    local favoritesTab = nil
+    local favoritesBox = nil
+
+    local function rebuildFavoritesBox()
+        if not favoritesTab then
+            favoritesTab = window:AddTab(Locale.T("FavoritesTab"), "star")
+            favoritesTab.Button.LayoutOrder = -100
+            Locale.Register(favoritesTab.Label, "FavoritesTab")
+            favoritesBox = favoritesTab:AddFullGroupbox(Locale.T("FavoritesGroup"), "star")
+        end
+
+        -- Clear old mirror rows
+        for _, child in ipairs(favoritesBox.Content:GetChildren()) do
+            if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+                child:Destroy()
+            end
+        end
+
+        favoritesTab.Button.Visible = (#favoritesOrder > 0)
+        if #favoritesOrder == 0 then
+            if window._activeTab == favoritesTab then
+                for _, t in ipairs(window._tabs) do
+                    if t ~= favoritesTab then
+                        window:SelectTab(t)
+                        break
+                    end
+                end
+            end
+            return
+        end
+
+        local favCtx = {
+            Library = library,
+            Window = window,
+            Tab = favoritesTab,
+            Groupbox = favoritesBox,
+            IsFavorites = true,
+        }
+        local favHost = {}
+        Elements.Attach(favHost, favoritesBox.Content, favCtx)
+
+        for _, id in ipairs(favoritesOrder) do
+            local spec = favoritesMap[id]
+            if spec then
+                if spec.Kind == "Toggle" and spec.Source then
+                    local src = spec.Source
+                    local mir = favHost:AddToggle(nil, {
+                        Text = spec.Title,
+                        Default = src.Value,
+                        Callback = function(v)
+                            if src.Value ~= v then src:SetValue(v) end
+                        end,
+                    })
+                    src:OnChanged(function(v)
+                        if mir.Holder and mir.Holder.Parent and mir.Value ~= v then
+                            mir:SetValue(v, true)
+                        end
+                    end)
+                    mir.Holder.MouseButton2Click:Connect(function()
+                        window:ToggleFavorite(spec)
+                    end)
+                elseif spec.Kind == "Slider" and spec.Source then
+                    local src = spec.Source
+                    local mir = favHost:AddSlider(nil, {
+                        Text = spec.Title,
+                        Default = src.Value,
+                        Min = src.Min,
+                        Max = src.Max,
+                        Rounding = src.Rounding,
+                        Suffix = spec.Suffix,
+                        Prefix = spec.Prefix,
+                        Callback = function(v)
+                            if src.Value ~= v then src:SetValue(v) end
+                        end,
+                    })
+                    src:OnChanged(function(v)
+                        if mir.Holder and mir.Holder.Parent and mir.Value ~= v then
+                            mir:SetValue(v, true)
+                        end
+                    end)
+                elseif spec.Kind == "Button" then
+                    local mir = favHost:AddButton({
+                        Text = spec.Title,
+                        Risky = spec.Risky,
+                        Primary = spec.Primary,
+                        Func = spec.Callback,
+                    })
+                    if mir.Button then
+                        mir.Button.MouseButton2Click:Connect(function()
+                            window:ToggleFavorite(spec)
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    function window:IsFavorited(id)
+        return favoritesMap[id] ~= nil
+    end
+
+    function window:ToggleFavorite(spec)
+        if not spec or not spec.Id then return end
+        if favoritesMap[spec.Id] then
+            favoritesMap[spec.Id] = nil
+            for i = #favoritesOrder, 1, -1 do
+                if favoritesOrder[i] == spec.Id then
+                    table.remove(favoritesOrder, i)
+                    break
+                end
+            end
+            rebuildFavoritesBox()
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Unpinned <b>" .. tostring(spec.Title) .. "</b>",
+                Type = "Info",
+                Icon = "star",
+                Time = 2.5,
+            })
+        else
+            favoritesMap[spec.Id] = spec
+            table.insert(favoritesOrder, spec.Id)
+            rebuildFavoritesBox()
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Pinned <b>" .. tostring(spec.Title) .. "</b> to Favorites!",
+                Type = "Success",
+                Icon = "star",
+                Time = 2.5,
+            })
+        end
     end
 
     -- Window visibility & chrome methods
@@ -9614,24 +10947,63 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    -- Wire Chrome Buttons (Real PNG Icons)
-    makeChromeBtn("command", 2, "Accent", "Command Palette (Ctrl+K)", function()
+    -- Wire Chrome Buttons (Real PNG Icons: Rail Toggle, Notif History Bell, Command Palette, Minimize, Close)
+    makeChromeBtn("panel-left", 2, "Accent", function() return Locale.T("SidebarCollapseTip") end, function()
+        window:SetSidebarCollapsed(not sidebarCollapsed)
+    end)
+
+    local bellBtn = nil
+    bellBtn = makeChromeBtn("bell", 3, "Accent", function() return Locale.T("NotifHistoryTip") end, function()
+        if library._popovers and library._notifications then
+            library._popovers:OpenNotificationCenter(bellBtn, bellBtn, library._notifications)
+        end
+    end)
+    -- Live unread notification indicator dot on Bell button
+    local unreadDot = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(7, 7),
+        Position = UDim2.new(1, -2, 0, 2),
+        AnchorPoint = Vector2.new(1, 0),
+        BackgroundColor3 = Themes.GetColor("Danger"),
+        Visible = false,
+        ZIndex = 8,
+        Parent = bellBtn,
+    })
+    Utility.Corner(unreadDot, 4)
+    if library._notifications and library._notifications.OnHistoryChanged then
+        library._notifications.OnHistoryChanged:Connect(function(_, unread)
+            if unreadDot and unreadDot.Parent then
+                unreadDot.Visible = (unread and unread > 0)
+            end
+        end)
+    end
+
+    makeChromeBtn("command", 4, "Accent", function() return Locale.T("CommandPaletteTip") end, function()
         if library._overlays then library._overlays:OpenCommandPalette() end
     end)
-    makeChromeBtn("minus", 3, "SurfaceHover", "Minimize Window", function()
+    makeChromeBtn("minus", 5, "SurfaceHover", function() return Locale.T("MinimizeTip") end, function()
         window:SetMinimized(not window.Minimized)
     end)
-    makeChromeBtn("x", 4, "Danger", "Hide Menu", function()
+    makeChromeBtn("x", 6, "Danger", function() return Locale.T("CloseTip") end, function()
         window:Hide()
     end)
+
+    -- Auto-compact sidebar on small mobile viewports for responsive layout
+    if Services.UserInputService.TouchEnabled and vp.X < 740 then
+        task.defer(function()
+            window:SetSidebarCollapsed(true)
+        end)
+    end
 
     Utility.Create("UIScale", { Scale = 1, Parent = main })
     if autoShow then setBlur(true) end
 
-    -- Cleanup blur on library unload
+    -- Cleanup blur & shadow on library unload
     library:OnUnload(function()
         if blurEffect and blurEffect.Parent then
             blurEffect:Destroy()
+        end
+        if dropShadow and dropShadow.Parent then
+            dropShadow:Destroy()
         end
     end)
 
@@ -9653,18 +11025,20 @@ local Services = __exium_require("Core/Services")
 local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
+local Locale = __exium_require("Core/Locale")
 local Notifications = __exium_require("Systems/Notifications")
 local Tooltip = __exium_require("Systems/Tooltip")
 local Dialog = __exium_require("Systems/Dialog")
 local Overlays = __exium_require("Systems/Overlays")
 local Popovers = __exium_require("Systems/Popovers")
 local KeySystem = __exium_require("Systems/KeySystem")
+local Splash = __exium_require("Systems/Splash")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
 local Library = {
-    Version = "1.0.0",
+    Version = "2.0.0",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
@@ -9673,6 +11047,7 @@ local Library = {
     ShowCustomCursor = false,
     Themes = Themes,
     Icons = Icons,
+    Locale = Locale,
     Utility = Utility,
     Services = Services,
     _windows = {},
@@ -9739,6 +11114,14 @@ end
 -- ============================================================================
 -- PUBLIC API
 -- ============================================================================
+function Library:ShowSplash(cfg)
+    return Splash.Show(self, cfg)
+end
+
+function Library:SetLanguage(lang)
+    return Locale.SetLanguage(lang)
+end
+
 function Library:CreateKeySystem(cfg)
     return KeySystem.Create(self, cfg)
 end

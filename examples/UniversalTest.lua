@@ -54,6 +54,19 @@ local function getHumanoid()
     return char and char:FindFirstChildOfClass("Humanoid") or nil
 end
 
+-- Show ExiumHub v2.0 Loading Splash Screen before revealing main window
+Library:ShowSplash({
+    Title = "ExiumHub",
+    Subtitle = "UI Framework v2.0",
+    Duration = 1.35,
+    Steps = {
+        "Loading ExiumHub Core...",
+        "Applying Themes & PNG Icons...",
+        "Preparing 3D Preview & HUD...",
+        "Welcome to ExiumHub!",
+    },
+})
+
 -- Enable HUD overlays
 Library:SetWatermarkVisibility(true)
 Library:SetKeybindListVisibility(true)
@@ -63,9 +76,9 @@ Library:SetKeybindListVisibility(true)
 -- ============================================================================
 local Window = Library:CreateWindow({
     Title = "ExiumHub",
-    Footer = "Universal Test Suite • v1.0",
+    Footer = "Universal Test Suite • v2.0",
     Icon = "terminal",
-    Size = UDim2.fromOffset(740, 500),
+    Size = UDim2.fromOffset(760, 520),
     Center = true,
     AutoShow = true,
     Resizable = true,
@@ -117,8 +130,23 @@ CommunityBox:AddDiscordCard({
 })
 
 local QuickBox = DashboardTab:AddRightGroupbox("Quick UI Showcase", "sparkles")
+QuickBox:AddSegmented("LanguageSwitch", {
+    Text = "Language / Dil",
+    Values = { "EN", "TR" },
+    Default = "EN",
+    Callback = function(lang)
+        Library:SetLanguage(lang)
+        Library:Notify({
+            Title = (lang == "TR") and "Dil Degistirildi" or "Language Changed",
+            Description = (lang == "TR") and "Arayuz dili <b>Turkce</b> olarak ayarlandi." or "Interface language set to <b>English</b>.",
+            Type = "Success",
+            Time = 2.5,
+        })
+    end,
+})
+
 QuickBox:AddSegmented("QuickThemeSeg", {
-    Text = "Instant Theme Switch",
+    Text = "Smooth Theme Morph",
     Values = { "Exium", "Glass", "Cyberpunk", "Gold" },
     Default = "Exium",
     Callback = function(choice)
@@ -139,13 +167,13 @@ QuickBox:AddSegmented("QuickThemeSeg", {
     end,
 })
 
-QuickBox:AddButton("Preview Key System Panel", function()
+QuickBox:AddButton("Preview Key System", function()
     Library:CreateKeySystem({
         Title = "ExiumHub",
         Subtitle = "Live Backend Key Verification",
         AutoVerify = false,
         WaitForKey = false,
-        OnSuccess = function(auth)
+        OnSuccess = function()
             Library:Notify({
                 Title = "Key Verified",
                 Description = "Authenticated via ExiumHub API!",
@@ -154,6 +182,10 @@ QuickBox:AddButton("Preview Key System Panel", function()
             })
         end,
     })
+end):AddButton("Replay Splash", function()
+    task.spawn(function()
+        Library:ShowSplash({ Title = "ExiumHub", Subtitle = "v2.0 Loading Preview", Duration = 1.2 })
+    end)
 end)
 
 QuickBox:AddDivider("Dialogs & Notifications")
@@ -422,6 +454,41 @@ LightBox:AddButton("Restore Original Lighting", function()
     Options.LightPreset:SetValue("Original", true)
     Library:Notify({ Title = "Lighting", Description = "Original map lighting restored.", Type = "Success", Time = 3 })
 end)
+
+-- Interactive 3D Character & Overlay Style Preview Card
+local PreviewBox = WorldTab:AddRightGroupbox("3D Character Preview", "user")
+local charPreview = PreviewBox:AddCharacterPreview({
+    Height = 205,
+    AutoRotate = true,
+    ShowBox = true,
+    ShowName = true,
+    ShowHealth = true,
+    ShowDistance = true,
+})
+PreviewBox:AddToggle("PreviewBoxToggle", {
+    Text = "Show Bounding Box",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Box = v }) end,
+}):AddColorPicker("PreviewAccentColor", {
+    Default = Color3.fromRGB(99, 102, 241),
+    Title = "Preview Overlay Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ Color = c }) end,
+})
+PreviewBox:AddToggle("PreviewNameToggle", {
+    Text = "Show Name & Distance",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Name = v, Distance = v }) end,
+})
+PreviewBox:AddToggle("PreviewHealthToggle", {
+    Text = "Show Health Bar",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Health = v }) end,
+})
+PreviewBox:AddToggle("PreviewRotateToggle", {
+    Text = "Auto-Rotate 3D Model",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ AutoRotate = v }) end,
+})
 
 -- Nested Tabbox Demo on the Right Column
 local VisualTabbox = WorldTab:AddRightTabbox("HUD & Display")
