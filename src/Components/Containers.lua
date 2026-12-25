@@ -1742,6 +1742,9 @@ function Containers.CreateWindow(library, opts)
                 end
             end
             rebuildFavoritesBox()
+            if library._quickDock then
+                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
+            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Unpinned <b>" .. tostring(spec.Title) .. "</b>",
@@ -1753,6 +1756,9 @@ function Containers.CreateWindow(library, opts)
             favoritesMap[spec.Id] = spec
             table.insert(favoritesOrder, spec.Id)
             rebuildFavoritesBox()
+            if library._quickDock then
+                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
+            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Pinned <b>" .. tostring(spec.Title) .. "</b> to Favorites!",

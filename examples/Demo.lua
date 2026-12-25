@@ -714,6 +714,11 @@ HudTab:AddToggle("HudMiniWidget", {
     Default = true,
     Callback = function(v) miniWidget:SetVisible(v) end,
 })
+HudTab:AddToggle("HudQuickDock", {
+    Text = "Mini Quick Dock (Bottom Bar)",
+    Default = true,
+    Callback = function(v) Library:SetQuickDockVisibility(v) end,
+})
 HudTab:AddToggle("CompactRailToggle", {
     Text = "Compact Sidebar Rail",
     Default = false,
@@ -832,9 +837,26 @@ track(RunService.RenderStepped:Connect(function()
     end
 end))
 
+Library:SetQuickDockVisibility(true)
+Library:AddDockItem({
+    Id = "DockMasterSwitch",
+    Title = "Master Feature",
+    Kind = "Toggle",
+    Source = Toggles.MasterSwitch,
+})
+Library:AddDockItem({
+    Id = "DockCmdPalette",
+    Title = "Search",
+    Icon = "command",
+    Kind = "Button",
+    Callback = function()
+        Library:OpenCommandPalette()
+    end,
+})
+
 Library:Notify({
-    Title = "ExiumHub UI v4.1 Demo",
-    Description = "Loaded! Click <b>Start Guided Tour</b> on Dashboard, test <b>Visual Card Selector</b> & <b>Right-Click Menu</b> in Components, or customize Themes & Background in <b>Settings</b>!",
+    Title = "ExiumHub UI v4.2 Demo",
+    Description = "Loaded! Check the bottom <b>Mini Quick Dock</b> (stays visible even when menu is closed — right-click any control to pin more items to it!).",
     Type = "Success",
     Time = 5,
 })

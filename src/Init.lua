@@ -16,6 +16,7 @@ local KeySystem = __exium_require("Systems/KeySystem")
 local Splash = __exium_require("Systems/Splash")
 local Widgets = __exium_require("Systems/Widgets")
 local Tour = __exium_require("Systems/Tour")
+local QuickDock = __exium_require("Systems/QuickDock")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
@@ -87,6 +88,7 @@ Library._tooltip = Tooltip.new(screenGui, connMgr)
 Library._dialog = Dialog.new(screenGui)
 Library._popovers = Popovers.new(screenGui, connMgr)
 Library._overlays = Overlays.new(screenGui, connMgr, Library)
+Library._quickDock = QuickDock.new(screenGui, connMgr, Library)
 Library.KeybindFrame = Library._overlays.KeybindFrame
 
 -- Fallback toggle hotkey (RightControl) when user hasn't assigned a custom ToggleKeybind
@@ -240,6 +242,25 @@ end
 function Library:SetMobileButtonVisibility(visible)
     if self._overlays then
         self._overlays:SetMobileButtonVisibility(visible)
+    end
+end
+
+function Library:SetQuickDockVisibility(visible)
+    if self._quickDock then
+        self._quickDock:SetVisible(visible)
+    end
+end
+
+function Library:AddDockItem(spec)
+    if self._quickDock then
+        return self._quickDock:AddItem(spec)
+    end
+    return nil
+end
+
+function Library:RemoveDockItem(id)
+    if self._quickDock then
+        self._quickDock:RemoveItem(id)
     end
 end
 

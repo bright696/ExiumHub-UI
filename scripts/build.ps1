@@ -22,6 +22,7 @@ $Modules = @(
     @{ Id = "Systems/Splash";       Path = "Systems\Splash.lua" },
     @{ Id = "Systems/Widgets";      Path = "Systems\Widgets.lua" },
     @{ Id = "Systems/Tour";         Path = "Systems\Tour.lua" },
+    @{ Id = "Systems/QuickDock";    Path = "Systems\QuickDock.lua" },
     @{ Id = "Components/Elements";  Path = "Components\Elements.lua" },
     @{ Id = "Components/Containers";Path = "Components\Containers.lua" },
     @{ Id = "Init";                 Path = "Init.lua" }
