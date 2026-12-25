@@ -336,7 +336,7 @@ function Elements._createInlineKeyPicker(ctx, parent, idx, cfg, hostElement)
         Text = cfg.Text or tostring(idx),
         NoUI = cfg.NoUI == true,
         SyncToggleState = syncToggle,
-        Toggled = (mode == "Always"),
+        Toggled = (mode == "Always") or (syncToggle and hostElement ~= nil and hostElement.Value == true),
         _holding = false,
         _picking = false,
         Holder = pill,
@@ -485,6 +485,13 @@ function Elements._createInlineKeyPicker(ctx, parent, idx, cfg, hostElement)
 
     lib._connMgr:Add(c1)
     lib._connMgr:Add(c2)
+
+    if syncToggle and hostElement and type(hostElement.OnChanged) == "function" then
+        hostElement:OnChanged(function(val)
+            kp.Toggled = (val == true)
+            if lib._overlays then lib._overlays:RefreshKeybinds() end
+        end)
+    end
 
     if idx then
         lib.Options[idx] = kp

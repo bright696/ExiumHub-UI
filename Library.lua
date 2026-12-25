@@ -707,47 +707,23 @@ function Utility.InputMatchesKey(input, keyName)
 end
 
 -- ============================================================================
--- OPTIONAL SUBTLE UI SOUNDS (Multi-Profile & Adjustable Volume)
+-- OPTIONAL SUBTLE UI SOUNDS (Retro Default + Adjustable Volume)
 -- ============================================================================
 Utility.SoundEnabled = false
-Utility.SoundProfile = "Soft" -- "Soft" | "Mechanical" | "Glass" | "Retro"
+Utility.SoundProfile = "Retro"
 Utility.SoundVolume = 0.35
-Utility.SoundProfiles = { "Soft", "Mechanical", "Glass", "Retro" }
+Utility.SoundProfiles = { "Retro" }
 
-local SOUND_PRESETS = {
-    Soft = {
-        Click  = { Id = "rbxassetid://6895079853", Speed = 1.00, Mult = 0.85 },
-        Toggle = { Id = "rbxassetid://6895079853", Speed = 1.18, Mult = 0.90 },
-        Notify = { Id = "rbxassetid://4590662766", Speed = 1.00, Mult = 0.95 },
-        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.42, Mult = 0.30 },
-    },
-    Mechanical = {
-        Click  = { Id = "rbxassetid://421058925",  Speed = 1.15, Mult = 0.95 },
-        Toggle = { Id = "rbxassetid://421058925",  Speed = 1.35, Mult = 1.00 },
-        Notify = { Id = "rbxassetid://4590662766", Speed = 1.08, Mult = 0.95 },
-        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.65, Mult = 0.25 },
-    },
-    Glass = {
-        Click  = { Id = "rbxassetid://6895079853", Speed = 1.72, Mult = 0.80 },
-        Toggle = { Id = "rbxassetid://6895079853", Speed = 1.95, Mult = 0.85 },
-        Notify = { Id = "rbxassetid://4590662766", Speed = 1.28, Mult = 0.90 },
-        Hover  = { Id = "rbxassetid://6895079853", Speed = 2.15, Mult = 0.24 },
-    },
-    Retro = {
-        Click  = { Id = "rbxassetid://6895079853", Speed = 0.76, Mult = 0.90 },
-        Toggle = { Id = "rbxassetid://6895079853", Speed = 0.92, Mult = 0.95 },
-        Notify = { Id = "rbxassetid://4590662766", Speed = 0.84, Mult = 0.95 },
-        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.08, Mult = 0.28 },
-    },
+local RETRO_SOUNDS = {
+    Click  = { Id = "rbxassetid://6895079853", Speed = 0.76, Mult = 0.90 },
+    Toggle = { Id = "rbxassetid://6895079853", Speed = 0.92, Mult = 0.95 },
+    Notify = { Id = "rbxassetid://4590662766", Speed = 0.84, Mult = 0.95 },
+    Hover  = { Id = "rbxassetid://6895079853", Speed = 1.08, Mult = 0.28 },
 }
 
-function Utility.SetSoundProfile(profile)
-    local p = tostring(profile or "Soft")
-    if SOUND_PRESETS[p] then
-        Utility.SoundProfile = p
-        return true
-    end
-    return false
+function Utility.SetSoundProfile()
+    Utility.SoundProfile = "Retro"
+    return true
 end
 
 function Utility.SetSoundVolume(vol)
@@ -756,8 +732,7 @@ end
 
 function Utility.PlaySound(kind, volumeOverride, forcePlay)
     if not Utility.SoundEnabled and not forcePlay then return end
-    local preset = SOUND_PRESETS[Utility.SoundProfile] or SOUND_PRESETS.Soft
-    local cfg = preset[kind] or preset.Click
+    local cfg = RETRO_SOUNDS[kind] or RETRO_SOUNDS.Click
     if not cfg then return end
     local finalVol = volumeOverride or math.clamp((Utility.SoundVolume or 0.35) * (cfg.Mult or 1), 0.02, 1.5)
     task.spawn(function()
@@ -765,7 +740,7 @@ function Utility.PlaySound(kind, volumeOverride, forcePlay)
             local sound = Instance.new("Sound")
             sound.SoundId = cfg.Id
             sound.Volume = finalVol
-            sound.PlaybackSpeed = cfg.Speed or 1.0
+            sound.PlaybackSpeed = cfg.Speed or 0.76
             sound.Parent = Services.SoundService
             sound:Play()
             return sound
@@ -3594,52 +3569,83 @@ function Overlays:RefreshKeybinds()
         end
     end
 
-    local count = 0
+    -- Show ALL assigned keybinds (Green dot/pill when active, Red dot/pill when inactive!)
+    local assigned = {}
     for _, opt in pairs(self._lib.Options) do
         if opt.Type == "KeyPicker" and not opt.NoUI then
-            local active = opt:GetState()
-            if active then
-                count += 1
-                local row = Utility.Create("Frame", {
-                    Size = UDim2.new(1, 0, 0, 18),
-                    BackgroundTransparency = 1,
-                    ZIndex = 112,
-                    Parent = self._keybindItems,
-                })
-                local nameLbl = Utility.Create("TextLabel", {
-                    Size = UDim2.new(1, -74, 1, 0),
-                    BackgroundTransparency = 1,
-                    Text = tostring(opt.Text or opt.Index or "Keybind"),
-                    Font = Themes.Font,
-                    TextSize = 11,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 113,
-                    Parent = row,
-                })
-                Themes.Register(nameLbl, { TextColor3 = "Text" })
-
-                local badge = Utility.Create("TextLabel", {
-                    Size = UDim2.new(0, 70, 1, 0),
-                    Position = UDim2.new(1, -70, 0, 0),
-                    BackgroundTransparency = 1,
-                    Text = string.format("[%s] %s", Utility.DisplayKeyName(opt.Value), opt.Mode or "Toggle"),
-                    Font = Themes.FontBold,
-                    TextSize = 10,
-                    TextXAlignment = Enum.TextXAlignment.Right,
-                    ZIndex = 113,
-                    Parent = row,
-                })
-                Themes.Register(badge, { TextColor3 = "Accent" })
+            local keyVal = tostring(opt.Value or "None")
+            if keyVal ~= "" and keyVal ~= "None" then
+                table.insert(assigned, opt)
             end
         end
     end
+    table.sort(assigned, function(a, b)
+        return string.lower(tostring(a.Text or a.Index or "")) < string.lower(tostring(b.Text or b.Index or ""))
+    end)
 
-    if count == 0 then
+    local greenCol = Themes.GetColor("Success")
+    local redCol = Themes.GetColor("Danger")
+
+    for _, opt in ipairs(assigned) do
+        local active = (opt:GetState() == true)
+        local stateCol = active and greenCol or redCol
+
+        local row = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 20),
+            BackgroundTransparency = 1,
+            ZIndex = 112,
+            Parent = self._keybindItems,
+        })
+
+        -- Live Status Dot (Green = Active, Red = Inactive)
+        local dot = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(7, 7),
+            Position = UDim2.new(0, 1, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = stateCol,
+            BorderSizePixel = 0,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Utility.Corner(dot, 4)
+
+        local nameLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -86, 1, 0),
+            Position = UDim2.new(0, 14, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(opt.Text or opt.Index or "Keybind"),
+            Font = active and Themes.FontBold or Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Themes.Register(nameLbl, { TextColor3 = active and "Text" or "TextMuted" })
+
+        local badge = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 0, 16),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = stateCol,
+            BackgroundTransparency = active and 0.80 or 0.86,
+            Text = string.format(" %s ", Utility.DisplayKeyName(opt.Value)),
+            TextColor3 = stateCol,
+            Font = Themes.FontBold,
+            TextSize = 10,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Utility.Corner(badge, 4)
+        Utility.Stroke(badge, stateCol, 1, active and 0.45 or 0.65)
+    end
+
+    if #assigned == 0 then
         local empty = Utility.Create("TextLabel", {
             Size = UDim2.new(1, 0, 0, 18),
             BackgroundTransparency = 1,
-            Text = "No active keybinds",
+            Text = "No assigned keybinds",
             Font = Themes.Font,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -7038,7 +7044,7 @@ function Elements._createInlineKeyPicker(ctx, parent, idx, cfg, hostElement)
         Text = cfg.Text or tostring(idx),
         NoUI = cfg.NoUI == true,
         SyncToggleState = syncToggle,
-        Toggled = (mode == "Always"),
+        Toggled = (mode == "Always") or (syncToggle and hostElement ~= nil and hostElement.Value == true),
         _holding = false,
         _picking = false,
         Holder = pill,
@@ -7187,6 +7193,13 @@ function Elements._createInlineKeyPicker(ctx, parent, idx, cfg, hostElement)
 
     lib._connMgr:Add(c1)
     lib._connMgr:Add(c2)
+
+    if syncToggle and hostElement and type(hostElement.OnChanged) == "function" then
+        hostElement:OnChanged(function(val)
+            kp.Toggled = (val == true)
+            if lib._overlays then lib._overlays:RefreshKeybinds() end
+        end)
+    end
 
     if idx then
         lib.Options[idx] = kp
@@ -12048,7 +12061,7 @@ function Containers.CreateWindow(library, opts)
     })
     Utility.Corner(bgImage, 14)
 
-    -- Animated Background Effects Layer (Aurora Orbs & Floating Particles — auto-paused in Performance Mode!)
+    -- Animated Background Effects Layer (6+ Pure-Native Effects: Aurora, Particles, Starfield, Snow, Matrix Rain, Grid Pulse)
     local bgEffectsLayer = Utility.Create("Frame", {
         Name = "ExiumBackgroundEffects",
         Size = UDim2.fromScale(1, 1),
@@ -12060,6 +12073,7 @@ function Containers.CreateWindow(library, opts)
     })
     Utility.Corner(bgEffectsLayer, 14)
 
+    -- 1. AURORA (100% Native Concentric Circular Glow Orbs — zero external images, NEVER square!)
     local auroraGroup = Utility.Create("Frame", {
         Name = "AuroraGroup",
         Size = UDim2.fromScale(1, 1),
@@ -12068,29 +12082,40 @@ function Containers.CreateWindow(library, opts)
         ZIndex = 2,
         Parent = bgEffectsLayer,
     })
-    local orb1 = Utility.Create("ImageLabel", {
-        Size = UDim2.fromOffset(360, 360),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.25, 0.30),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://5028857084",
-        ImageTransparency = 0.80,
-        ZIndex = 2,
-        Parent = auroraGroup,
-    })
-    Themes.Register(orb1, { ImageColor3 = "Accent" })
-    local orb2 = Utility.Create("ImageLabel", {
-        Size = UDim2.fromOffset(310, 310),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.78, 0.72),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://5028857084",
-        ImageTransparency = 0.83,
-        ZIndex = 2,
-        Parent = auroraGroup,
-    })
-    Themes.Register(orb2, { ImageColor3 = "AccentSecondary" })
+    local function makeCircularAuroraOrb(outerDiam, colorToken, initPos)
+        local rootOrb = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(outerDiam, outerDiam),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = initPos,
+            BackgroundTransparency = 1,
+            ZIndex = 2,
+            Parent = auroraGroup,
+        })
+        local rings = {
+            { Scale = 1.00, Trans = 0.955 },
+            { Scale = 0.78, Trans = 0.935 },
+            { Scale = 0.56, Trans = 0.915 },
+            { Scale = 0.34, Trans = 0.895 },
+        }
+        for _, r in ipairs(rings) do
+            local circle = Utility.Create("Frame", {
+                Size = UDim2.fromScale(r.Scale, r.Scale),
+                Position = UDim2.fromScale(0.5, 0.5),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundTransparency = r.Trans,
+                BorderSizePixel = 0,
+                ZIndex = 2,
+                Parent = rootOrb,
+            })
+            Utility.Corner(circle, 999)
+            Themes.Register(circle, { BackgroundColor3 = colorToken })
+        end
+        return rootOrb
+    end
+    local orb1 = makeCircularAuroraOrb(340, "Accent", UDim2.fromScale(0.28, 0.34))
+    local orb2 = makeCircularAuroraOrb(290, "AccentSecondary", UDim2.fromScale(0.74, 0.68))
 
+    -- 2. PARTICLES (Upward Floating Glowing Motes)
     local particlesGroup = Utility.Create("Frame", {
         Name = "ParticlesGroup",
         Size = UDim2.fromScale(1, 1),
@@ -12100,7 +12125,7 @@ function Containers.CreateWindow(library, opts)
         Parent = bgEffectsLayer,
     })
     local particles = {}
-    for pIdx = 1, 18 do
+    for pIdx = 1, 22 do
         local sz = (pIdx % 3 == 0) and 5 or ((pIdx % 2 == 0) and 4 or 3)
         local token = (pIdx % 3 == 0) and "AccentSecondary" or ((pIdx % 2 == 0) and "Accent" or "Text")
         local px = ((pIdx * 37) % 94 + 3) / 100
@@ -12124,6 +12149,163 @@ function Containers.CreateWindow(library, opts)
             Phase = pIdx * 0.85,
         })
     end
+
+    -- 3. STARFIELD (Twinkling Deep-Space Stars)
+    local starfieldGroup = Utility.Create("Frame", {
+        Name = "StarfieldGroup",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+        ZIndex = 2,
+        Parent = bgEffectsLayer,
+    })
+    local stars = {}
+    for sIdx = 1, 28 do
+        local sz = (sIdx % 4 == 0) and 4 or ((sIdx % 2 == 0) and 3 or 2)
+        local token = (sIdx % 5 == 0) and "Accent" or ((sIdx % 7 == 0) and "AccentSecondary" or "Text")
+        local sx = ((sIdx * 43 + 11) % 94 + 3) / 100
+        local sy = ((sIdx * 29 + 7) % 94 + 3) / 100
+        local st = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(sz, sz),
+            Position = UDim2.fromScale(sx, sy),
+            BackgroundTransparency = 0.55,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = starfieldGroup,
+        })
+        Utility.Corner(st, 99)
+        Themes.Register(st, { BackgroundColor3 = token })
+        table.insert(stars, {
+            Frame = st,
+            Speed = 1.2 + ((sIdx % 5) * 0.45),
+            Phase = sIdx * 1.13,
+        })
+    end
+
+    -- 4. SNOW (Soft Drifting Falling Snowflakes)
+    local snowGroup = Utility.Create("Frame", {
+        Name = "SnowGroup",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+        ZIndex = 2,
+        Parent = bgEffectsLayer,
+    })
+    local snowflakes = {}
+    for fIdx = 1, 24 do
+        local sz = (fIdx % 3 == 0) and 5 or ((fIdx % 2 == 0) and 4 or 3)
+        local fx = ((fIdx * 41 + 5) % 94 + 3) / 100
+        local fy = ((fIdx * 61) % 96 + 2) / 100
+        local fl = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(sz, sz),
+            Position = UDim2.fromScale(fx, fy),
+            BackgroundColor3 = Color3.fromRGB(235, 244, 255),
+            BackgroundTransparency = 0.35 + ((fIdx % 4) * 0.12),
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = snowGroup,
+        })
+        Utility.Corner(fl, 99)
+        table.insert(snowflakes, {
+            Frame = fl,
+            X = fx,
+            Y = fy,
+            SpeedY = 0.032 + ((fIdx % 5) * 0.010),
+            SwayAmp = 0.020 + ((fIdx % 3) * 0.008),
+            Phase = fIdx * 0.72,
+        })
+    end
+
+    -- 5. MATRIX RAIN (Sleek Vertical Neon Falling Streaks)
+    local rainGroup = Utility.Create("Frame", {
+        Name = "MatrixRainGroup",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+        ZIndex = 2,
+        Parent = bgEffectsLayer,
+    })
+    local rainDrops = {}
+    for rIdx = 1, 16 do
+        local rx = ((rIdx * 6.0) + ((rIdx % 3) * 1.4)) / 100
+        local ry = ((rIdx * 37) % 100) / 100
+        local len = 36 + ((rIdx % 4) * 18)
+        local bar = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(2, len),
+            Position = UDim2.fromScale(math.clamp(rx, 0.03, 0.97), ry),
+            BackgroundTransparency = 0.42,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = rainGroup,
+        })
+        Utility.Corner(bar, 2)
+        Themes.Register(bar, { BackgroundColor3 = (rIdx % 3 == 0) and "AccentSecondary" or "Accent" })
+        Utility.Create("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.75, 0.35),
+                NumberSequenceKeypoint.new(1, 0),
+            }),
+            Parent = bar,
+        })
+        table.insert(rainDrops, {
+            Frame = bar,
+            X = math.clamp(rx, 0.03, 0.97),
+            Y = ry,
+            SpeedY = 0.14 + ((rIdx % 5) * 0.045),
+        })
+    end
+
+    -- 6. GRID PULSE (Subtle Tech Grid + Smooth Accent Scanner Sweep)
+    local gridGroup = Utility.Create("Frame", {
+        Name = "GridPulseGroup",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+        ZIndex = 2,
+        Parent = bgEffectsLayer,
+    })
+    for gx = 1, 11 do
+        local vLine = Utility.Create("Frame", {
+            Size = UDim2.new(0, 1, 1, 0),
+            Position = UDim2.fromScale(gx / 12, 0),
+            BackgroundTransparency = 0.92,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = gridGroup,
+        })
+        Themes.Register(vLine, { BackgroundColor3 = "Border" })
+    end
+    for gy = 1, 7 do
+        local hLine = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 1),
+            Position = UDim2.fromScale(0, gy / 8),
+            BackgroundTransparency = 0.92,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = gridGroup,
+        })
+        Themes.Register(hLine, { BackgroundColor3 = "Border" })
+    end
+    local gridSweep = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 72),
+        Position = UDim2.fromScale(0, 0),
+        BackgroundTransparency = 0.86,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = gridGroup,
+    })
+    Themes.Register(gridSweep, { BackgroundColor3 = "Accent" })
+    Utility.Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0.25),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = gridSweep,
+    })
 
     local function syncShadow()
         if not dropShadow or not dropShadow.Parent then return end
@@ -13409,10 +13591,19 @@ function Containers.CreateWindow(library, opts)
         self._bgEffectMode = m
         local wantAurora = (m == "Aurora" or m == "Aurora + Particles")
         local wantParticles = (m == "Particles" or m == "Aurora + Particles")
-        local active = (wantAurora or wantParticles) and (not Utility.PerformanceMode)
+        local wantStars = (m == "Starfield")
+        local wantSnow = (m == "Snow")
+        local wantRain = (m == "Matrix Rain")
+        local wantGrid = (m == "Grid Pulse")
+        local anyOn = wantAurora or wantParticles or wantStars or wantSnow or wantRain or wantGrid
+        local active = anyOn and (not Utility.PerformanceMode)
 
         auroraGroup.Visible = wantAurora
         particlesGroup.Visible = wantParticles
+        starfieldGroup.Visible = wantStars
+        snowGroup.Visible = wantSnow
+        rainGroup.Visible = wantRain
+        gridGroup.Visible = wantGrid
         bgEffectsLayer.Visible = active
 
         if bgEffectConn then
@@ -13420,7 +13611,7 @@ function Containers.CreateWindow(library, opts)
             bgEffectConn = nil
         end
 
-        if wantAurora or wantParticles then
+        if anyOn then
             local t = 0
             bgEffectConn = Services.RunService.Heartbeat:Connect(function(dt)
                 if not main or not main.Parent or library.Unloaded then
@@ -13441,12 +13632,34 @@ function Containers.CreateWindow(library, opts)
                 if wantParticles then
                     for _, p in ipairs(particles) do
                         p.Y -= p.SpeedY * dt
-                        if p.Y < -0.04 then
-                            p.Y = 1.04
-                        end
+                        if p.Y < -0.04 then p.Y = 1.04 end
                         local xNow = p.X + math.sin(t * 0.8 + p.Phase) * p.SwayAmp
                         p.Frame.Position = UDim2.fromScale(xNow, p.Y)
                     end
+                end
+                if wantStars then
+                    for _, s in ipairs(stars) do
+                        s.Frame.BackgroundTransparency = 0.25 + (math.sin(t * s.Speed + s.Phase) * 0.5 + 0.5) * 0.68
+                    end
+                end
+                if wantSnow then
+                    for _, fl in ipairs(snowflakes) do
+                        fl.Y += fl.SpeedY * dt
+                        if fl.Y > 1.04 then fl.Y = -0.04 end
+                        local xNow = fl.X + math.sin(t * 0.9 + fl.Phase) * fl.SwayAmp
+                        fl.Frame.Position = UDim2.fromScale(xNow, fl.Y)
+                    end
+                end
+                if wantRain then
+                    for _, rd in ipairs(rainDrops) do
+                        rd.Y += rd.SpeedY * dt
+                        if rd.Y > 1.08 then rd.Y = -0.18 end
+                        rd.Frame.Position = UDim2.fromScale(rd.X, rd.Y)
+                    end
+                end
+                if wantGrid then
+                    local sweepY = ((t * 0.22) % 1.32) - 0.16
+                    gridSweep.Position = UDim2.fromScale(0, sweepY)
                 end
             end)
             library._connMgr:Add(bgEffectConn)
@@ -13620,7 +13833,7 @@ function Containers.CreateWindow(library, opts)
     end
     function window:Dialog(cfg) return library:Dialog(cfg) end
 
-    -- Centered Account Registration Incentive Pop-up (Premium Hero Gradient + 2x2 Perks Grid!)
+    -- Centered Account Registration Incentive Pop-up (Matches ExiumHub Obsidian Dark UI Design Language, True 14px Rounded Corners!)
     function window:ShowAccountPromo(pCfg)
         pCfg = pCfg or {}
         if main:FindFirstChild("ExiumAccountPromoOverlay") then return end
@@ -13643,7 +13856,7 @@ function Containers.CreateWindow(library, opts)
 
         local promoCard = Utility.Create("Frame", {
             Name = "PromoCard",
-            Size = UDim2.fromOffset(446, 0),
+            Size = UDim2.fromOffset(442, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             Position = UDim2.fromScale(0.5, 0.5),
             AnchorPoint = Vector2.new(0.5, 0.5),
@@ -13653,149 +13866,164 @@ function Containers.CreateWindow(library, opts)
         })
         Themes.Register(promoCard, { BackgroundColor3 = "Surface" })
         Utility.Corner(promoCard, 14)
-        local pStroke = Utility.Stroke(promoCard, acc, 1.4, 0.22)
-        Themes.Register(pStroke, { Color = "Accent" })
-        local pScale = Utility.Create("UIScale", { Scale = 0.88, Parent = promoCard })
-        Utility.ListLayout(promoCard, 0)
+        local pStroke = Utility.Stroke(promoCard, Themes.GetColor("BorderStrong"), 1.2, 0.25)
+        Themes.Register(pStroke, { Color = "BorderStrong" })
+        local pScale = Utility.Create("UIScale", { Scale = 0.90, Parent = promoCard })
 
-        -- HERO GRADIENT BANNER (Top 104px)
-        local hero = Utility.Create("Frame", {
-            Name = "HeroBanner",
-            Size = UDim2.new(1, 0, 0, 106),
-            BackgroundColor3 = acc,
+        -- Signature ExiumHub Inset Top Accent Glow Line (respects 14px rounded corners cleanly!)
+        local pTopGlow = Utility.Create("Frame", {
+            Size = UDim2.new(1, -28, 0, 2),
+            Position = UDim2.new(0, 14, 0, 0),
             BorderSizePixel = 0,
-            ClipsDescendants = true,
-            LayoutOrder = 1,
+            ZIndex = 96,
+            Parent = promoCard,
+        })
+        Themes.Register(pTopGlow, { BackgroundColor3 = "Accent" })
+        Utility.Corner(pTopGlow, 2)
+        local tgGrad = Utility.Gradient(pTopGlow, acc, acc2, 0)
+        tgGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.12, 0),
+            NumberSequenceKeypoint.new(0.88, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+
+        -- Subtle top ambient tint (rounded 14px so it NEVER pokes outside corners!)
+        local pAmbient = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 92),
+            Position = UDim2.new(0, 0, 0, 0),
+            BackgroundColor3 = acc,
+            BackgroundTransparency = 0.88,
+            BorderSizePixel = 0,
             ZIndex = 93,
             Parent = promoCard,
         })
-        Utility.Gradient(hero, acc, acc2, 30)
-
-        -- Subtle decorative light orbs inside Hero Banner
-        Utility.Create("ImageLabel", {
-            Size = UDim2.fromOffset(170, 170),
-            Position = UDim2.new(1, -20, 0, -40),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundTransparency = 1,
-            Image = "rbxassetid://5028857084",
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ImageTransparency = 0.82,
-            ZIndex = 94,
-            Parent = hero,
-        })
-        Utility.Create("ImageLabel", {
-            Size = UDim2.fromOffset(130, 130),
-            Position = UDim2.new(0.12, 0, 1, 10),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundTransparency = 1,
-            Image = "rbxassetid://5028857084",
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ImageTransparency = 0.86,
-            ZIndex = 94,
-            Parent = hero,
+        Utility.Corner(pAmbient, 14)
+        Utility.Create("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.1),
+                NumberSequenceKeypoint.new(0.65, 0.78),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            Parent = pAmbient,
         })
 
-        -- Top-Left Frosted Pill Tag
-        local tagPill = Utility.Create("Frame", {
-            Size = UDim2.new(0, 0, 0, 18),
-            AutomaticSize = Enum.AutomaticSize.X,
-            Position = UDim2.new(0, 16, 0, 12),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.82,
+        local inner = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 94,
+            Parent = promoCard,
+        })
+        Utility.Padding(inner, 18, 18, 16, 18)
+        Utility.ListLayout(inner, 12)
+
+        -- Header matching ExiumHub UI style (Logo/Gift badge + Tag + Title + Subtitle + Close X)
+        local pHeader = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 52),
+            BackgroundTransparency = 1,
             ZIndex = 95,
-            Parent = hero,
-        })
-        Utility.Corner(tagPill, 9)
-        Utility.Padding(tagPill, 0, 8, 0, 8)
-        Utility.ListLayout(tagPill, 4, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
-        Icons.Create(tagPill, "sparkles", 10, Color3.fromRGB(255, 255, 255), 96)
-        Utility.Create("TextLabel", {
-            Size = UDim2.new(0, 0, 1, 0),
-            AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundTransparency = 1,
-            Text = "FREE MEMBER REWARDS",
-            TextColor3 = Color3.fromRGB(255, 255, 255),
-            Font = Themes.FontBold,
-            TextSize = 9,
-            ZIndex = 96,
-            Parent = tagPill,
+            Parent = inner,
         })
 
-        -- Close X Button (Top-Right of Hero)
-        local closeX = Utility.Create("TextButton", {
-            Size = UDim2.fromOffset(24, 24),
-            Position = UDim2.new(1, -12, 0, 12),
-            AnchorPoint = Vector2.new(1, 0),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 0.65,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 96,
-            Parent = hero,
-        })
-        Utility.Corner(closeX, 7)
-        local cxIc = Icons.Create(closeX, "x", 12, Color3.fromRGB(255, 255, 255), 97)
-        if cxIc then
-            cxIc.Position = UDim2.fromScale(0.5, 0.5)
-            cxIc.AnchorPoint = Vector2.new(0.5, 0.5)
-        end
-
-        -- Hero Gift Emblem + Title + Subtitle
         local giftBadge = Utility.Create("Frame", {
-            Size = UDim2.fromOffset(44, 44),
-            Position = UDim2.new(0, 16, 0, 44),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.84,
+            Size = UDim2.fromOffset(42, 42),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
             ZIndex = 95,
-            Parent = hero,
+            Parent = pHeader,
         })
-        Utility.Corner(giftBadge, 12)
-        Utility.Stroke(giftBadge, Color3.fromRGB(255, 255, 255), 1, 0.62)
-        local gIcon = Icons.Create(giftBadge, "gift", 22, Color3.fromRGB(255, 255, 255), 96)
+        Themes.Register(giftBadge, { BackgroundColor3 = "Accent" })
+        Utility.Corner(giftBadge, 11)
+        Utility.Gradient(giftBadge, acc, acc2, 45)
+        local gIcon = Icons.Create(giftBadge, "gift", 20, Color3.fromRGB(255, 255, 255), 96)
         if gIcon then
             gIcon.Position = UDim2.fromScale(0.5, 0.5)
             gIcon.AnchorPoint = Vector2.new(0.5, 0.5)
         end
 
+        -- Accent Pill Badge above title
+        local tagPill = Utility.Create("Frame", {
+            Size = UDim2.new(0, 0, 0, 15),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(0, 52, 0, 0),
+            BackgroundColor3 = acc,
+            BackgroundTransparency = 0.82,
+            ZIndex = 95,
+            Parent = pHeader,
+        })
+        Utility.Corner(tagPill, 5)
+        Utility.Padding(tagPill, 0, 6, 0, 6)
+        Utility.ListLayout(tagPill, 4, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+        Icons.Create(tagPill, "sparkles", 9, acc, 96)
         Utility.Create("TextLabel", {
-            Size = UDim2.new(1, -84, 0, 22),
-            Position = UDim2.new(0, 70, 0, 45),
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1,
+            Text = "EXIUMHUB ACCOUNT PERKS",
+            TextColor3 = acc,
+            Font = Themes.FontBold,
+            TextSize = 8,
+            ZIndex = 96,
+            Parent = tagPill,
+        })
+
+        local pTitle = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -86, 0, 18),
+            Position = UDim2.new(0, 52, 0, 18),
             BackgroundTransparency = 1,
             Text = tostring(pCfg.Title or "Unlock Free ExiumHub Prizes!"),
-            TextColor3 = Color3.fromRGB(255, 255, 255),
             Font = Themes.FontBold,
-            TextSize = 15,
+            TextSize = 14,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
             ZIndex = 95,
-            Parent = hero,
+            Parent = pHeader,
         })
+        Themes.Register(pTitle, { TextColor3 = "Text" })
 
-        Utility.Create("TextLabel", {
-            Size = UDim2.new(1, -84, 0, 16),
-            Position = UDim2.new(0, 70, 0, 69),
+        local pSub = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -86, 0, 14),
+            Position = UDim2.new(0, 52, 0, 38),
             BackgroundTransparency = 1,
             Text = tostring(pCfg.Subtitle or "Sign up free on exium-hub.vercel.app & claim bonus key time"),
-            TextColor3 = Color3.fromRGB(238, 242, 255),
             Font = Themes.Font,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
             ZIndex = 95,
-            Parent = hero,
+            Parent = pHeader,
         })
+        Themes.Register(pSub, { TextColor3 = "TextMuted" })
 
-        -- BODY CONTENT
-        local inner = Utility.Create("Frame", {
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundTransparency = 1,
-            LayoutOrder = 2,
-            ZIndex = 93,
-            Parent = promoCard,
+        local closeX = Utility.Create("TextButton", {
+            Size = UDim2.fromOffset(26, 26),
+            Position = UDim2.new(1, 0, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 0.55,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 96,
+            Parent = pHeader,
         })
-        Utility.Padding(inner, 14, 16, 16, 16)
-        Utility.ListLayout(inner, 11)
+        Themes.Register(closeX, { BackgroundColor3 = "SurfaceHover" })
+        Utility.Corner(closeX, 7)
+        local cxIc = Icons.Create(closeX, "x", 12, Themes.GetColor("TextMuted"), 97)
+        if cxIc then
+            cxIc.Position = UDim2.fromScale(0.5, 0.5)
+            cxIc.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        -- Hairline Header Divider
+        local hDiv = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 1),
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0.52,
+            ZIndex = 95,
+            Parent = inner,
+        })
+        Themes.Register(hDiv, { BackgroundColor3 = "Border" })
 
         -- 2x2 Perk Cards Grid
         local perks = pCfg.Perks or {
@@ -13810,7 +14038,7 @@ function Containers.CreateWindow(library, opts)
         local perkGrid = Utility.Create("Frame", {
             Size = UDim2.new(1, 0, 0, gridRows * perkCardH + (gridRows - 1) * 8),
             BackgroundTransparency = 1,
-            ZIndex = 94,
+            ZIndex = 95,
             Parent = inner,
         })
         Utility.Create("UIGridLayout", {
@@ -13823,7 +14051,7 @@ function Containers.CreateWindow(library, opts)
         for idxP, perk in ipairs(perks) do
             local pCard = Utility.Create("Frame", {
                 LayoutOrder = idxP,
-                ZIndex = 94,
+                ZIndex = 95,
                 Parent = perkGrid,
             })
             Themes.Register(pCard, { BackgroundColor3 = "SurfaceElevated" })
@@ -13837,11 +14065,11 @@ function Containers.CreateWindow(library, opts)
                 Position = UDim2.new(0, 9, 0, 9),
                 BackgroundColor3 = pCol,
                 BackgroundTransparency = 0.82,
-                ZIndex = 95,
+                ZIndex = 96,
                 Parent = pCard,
             })
             Utility.Corner(pIcBox, 6)
-            local pIc = Icons.Create(pIcBox, perk.Icon, 13, pCol, 96)
+            local pIc = Icons.Create(pIcBox, perk.Icon, 13, pCol, 97)
             if pIc then
                 pIc.Position = UDim2.fromScale(0.5, 0.5)
                 pIc.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -13856,7 +14084,7 @@ function Containers.CreateWindow(library, opts)
                 TextSize = 11,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 95,
+                ZIndex = 96,
                 Parent = pCard,
             })
             Themes.Register(pt, { TextColor3 = "Text" })
@@ -13871,50 +14099,17 @@ function Containers.CreateWindow(library, opts)
                 TextWrapped = true,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextYAlignment = Enum.TextYAlignment.Top,
-                ZIndex = 95,
+                ZIndex = 96,
                 Parent = pCard,
             })
             Themes.Register(pd, { TextColor3 = "TextMuted" })
         end
 
-        -- Highlight Info Strip
-        local strip = Utility.Create("Frame", {
-            Size = UDim2.new(1, 0, 0, 28),
-            BackgroundColor3 = Themes.GetColor("Success"),
-            BackgroundTransparency = 0.88,
-            ZIndex = 94,
-            Parent = inner,
-        })
-        Utility.Corner(strip, 7)
-        Utility.Stroke(strip, Themes.GetColor("Success"), 1, 0.65)
-        local stripInner = Utility.Create("Frame", {
-            Size = UDim2.new(0, 0, 1, 0),
-            AutomaticSize = Enum.AutomaticSize.X,
-            Position = UDim2.fromScale(0.5, 0.5),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundTransparency = 1,
-            ZIndex = 95,
-            Parent = strip,
-        })
-        Utility.ListLayout(stripInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
-        Icons.Create(stripInner, "check", 12, Themes.GetColor("Success"), 96)
-        Utility.Create("TextLabel", {
-            Size = UDim2.new(0, 0, 1, 0),
-            AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundTransparency = 1,
-            Text = "100% Free Forever  •  15-Second Signup  •  Instant Rewards",
-            TextColor3 = Themes.GetColor("Success"),
-            Font = Themes.FontBold,
-            TextSize = 10,
-            ZIndex = 96,
-            Parent = stripInner,
-        })
-
         -- Action Buttons Row
         local actions = Utility.Create("Frame", {
             Size = UDim2.new(1, 0, 0, 36),
             BackgroundTransparency = 1,
-            ZIndex = 94,
+            ZIndex = 95,
             Parent = inner,
         })
 
@@ -13925,7 +14120,7 @@ function Containers.CreateWindow(library, opts)
             Font = Themes.FontBold,
             TextSize = 11,
             AutoButtonColor = false,
-            ZIndex = 95,
+            ZIndex = 96,
             Parent = actions,
         })
         Themes.Register(laterBtn, { BackgroundColor3 = "SurfaceElevated", TextColor3 = "TextMuted" })
@@ -13937,7 +14132,7 @@ function Containers.CreateWindow(library, opts)
             Position = UDim2.new(0.34, 4, 0, 0),
             Text = "",
             AutoButtonColor = false,
-            ZIndex = 95,
+            ZIndex = 96,
             Parent = actions,
         })
         Themes.Register(signupBtn, { BackgroundColor3 = "Accent" })
@@ -13949,11 +14144,11 @@ function Containers.CreateWindow(library, opts)
             Position = UDim2.fromScale(0.5, 0.5),
             AnchorPoint = Vector2.new(0.5, 0.5),
             BackgroundTransparency = 1,
-            ZIndex = 96,
+            ZIndex = 97,
             Parent = signupBtn,
         })
         Utility.ListLayout(sbInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
-        Icons.Create(sbInner, "external-link", 13, Color3.fromRGB(255, 255, 255), 97)
+        Icons.Create(sbInner, "external-link", 13, Color3.fromRGB(255, 255, 255), 98)
         Utility.Create("TextLabel", {
             Size = UDim2.new(0, 0, 1, 0),
             AutomaticSize = Enum.AutomaticSize.X,
@@ -13962,7 +14157,7 @@ function Containers.CreateWindow(library, opts)
             TextColor3 = Color3.fromRGB(255, 255, 255),
             Font = Themes.FontBold,
             TextSize = 12,
-            ZIndex = 97,
+            ZIndex = 98,
             Parent = sbInner,
         })
 
@@ -13971,7 +14166,7 @@ function Containers.CreateWindow(library, opts)
             if closed then return end
             closed = true
             Utility.Tween(overlay, 0.18, { BackgroundTransparency = 1 })
-            Utility.Tween(pScale, 0.18, { Scale = 0.88 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            Utility.Tween(pScale, 0.18, { Scale = 0.90 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
             task.delay(0.19, function()
                 if overlay and overlay.Parent then overlay:Destroy() end
             end)

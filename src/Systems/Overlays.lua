@@ -213,52 +213,83 @@ function Overlays:RefreshKeybinds()
         end
     end
 
-    local count = 0
+    -- Show ALL assigned keybinds (Green dot/pill when active, Red dot/pill when inactive!)
+    local assigned = {}
     for _, opt in pairs(self._lib.Options) do
         if opt.Type == "KeyPicker" and not opt.NoUI then
-            local active = opt:GetState()
-            if active then
-                count += 1
-                local row = Utility.Create("Frame", {
-                    Size = UDim2.new(1, 0, 0, 18),
-                    BackgroundTransparency = 1,
-                    ZIndex = 112,
-                    Parent = self._keybindItems,
-                })
-                local nameLbl = Utility.Create("TextLabel", {
-                    Size = UDim2.new(1, -74, 1, 0),
-                    BackgroundTransparency = 1,
-                    Text = tostring(opt.Text or opt.Index or "Keybind"),
-                    Font = Themes.Font,
-                    TextSize = 11,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 113,
-                    Parent = row,
-                })
-                Themes.Register(nameLbl, { TextColor3 = "Text" })
-
-                local badge = Utility.Create("TextLabel", {
-                    Size = UDim2.new(0, 70, 1, 0),
-                    Position = UDim2.new(1, -70, 0, 0),
-                    BackgroundTransparency = 1,
-                    Text = string.format("[%s] %s", Utility.DisplayKeyName(opt.Value), opt.Mode or "Toggle"),
-                    Font = Themes.FontBold,
-                    TextSize = 10,
-                    TextXAlignment = Enum.TextXAlignment.Right,
-                    ZIndex = 113,
-                    Parent = row,
-                })
-                Themes.Register(badge, { TextColor3 = "Accent" })
+            local keyVal = tostring(opt.Value or "None")
+            if keyVal ~= "" and keyVal ~= "None" then
+                table.insert(assigned, opt)
             end
         end
     end
+    table.sort(assigned, function(a, b)
+        return string.lower(tostring(a.Text or a.Index or "")) < string.lower(tostring(b.Text or b.Index or ""))
+    end)
 
-    if count == 0 then
+    local greenCol = Themes.GetColor("Success")
+    local redCol = Themes.GetColor("Danger")
+
+    for _, opt in ipairs(assigned) do
+        local active = (opt:GetState() == true)
+        local stateCol = active and greenCol or redCol
+
+        local row = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 20),
+            BackgroundTransparency = 1,
+            ZIndex = 112,
+            Parent = self._keybindItems,
+        })
+
+        -- Live Status Dot (Green = Active, Red = Inactive)
+        local dot = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(7, 7),
+            Position = UDim2.new(0, 1, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = stateCol,
+            BorderSizePixel = 0,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Utility.Corner(dot, 4)
+
+        local nameLbl = Utility.Create("TextLabel", {
+            Size = UDim2.new(1, -86, 1, 0),
+            Position = UDim2.new(0, 14, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(opt.Text or opt.Index or "Keybind"),
+            Font = active and Themes.FontBold or Themes.Font,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Themes.Register(nameLbl, { TextColor3 = active and "Text" or "TextMuted" })
+
+        local badge = Utility.Create("TextLabel", {
+            Size = UDim2.new(0, 0, 0, 16),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, 0, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = stateCol,
+            BackgroundTransparency = active and 0.80 or 0.86,
+            Text = string.format(" %s ", Utility.DisplayKeyName(opt.Value)),
+            TextColor3 = stateCol,
+            Font = Themes.FontBold,
+            TextSize = 10,
+            ZIndex = 113,
+            Parent = row,
+        })
+        Utility.Corner(badge, 4)
+        Utility.Stroke(badge, stateCol, 1, active and 0.45 or 0.65)
+    end
+
+    if #assigned == 0 then
         local empty = Utility.Create("TextLabel", {
             Size = UDim2.new(1, 0, 0, 18),
             BackgroundTransparency = 1,
-            Text = "No active keybinds",
+            Text = "No assigned keybinds",
             Font = Themes.Font,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,

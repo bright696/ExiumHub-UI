@@ -393,9 +393,9 @@ function ThemeManager:CreateThemeManager(groupbox)
     local savedBgEff = uiState and uiState.Get("BackgroundEffect", "Off") or "Off"
     local bgEffDrop = groupbox:AddDropdown("ThemeManager_BgEffect", {
         Text = "Animated Background Effect",
-        Values = { "Off", "Aurora", "Particles", "Aurora + Particles" },
+        Values = { "Off", "Aurora", "Particles", "Starfield", "Snow", "Matrix Rain", "Grid Pulse", "Aurora + Particles" },
         Default = tostring(savedBgEff),
-        Tooltip = "Subtle animated aurora glow & floating particles inside the window (auto-pauses in Performance Mode)",
+        Tooltip = "Choose an animated ambient background effect (auto-pauses in Performance Mode)",
     })
     bgEffDrop:OnChanged(function(mode)
         if lib.SetBackgroundEffect then
@@ -478,20 +478,6 @@ function ThemeManager:CreateThemeManager(groupbox)
         lib:SetSoundEnabled(on)
         if on and lib.Utility then
             lib.Utility.PlaySound("Click", nil, true)
-        end
-    end)
-
-    local savedSoundProf = uiState and uiState.Get("SoundProfile", "Soft") or (lib.Utility and lib.Utility.SoundProfile) or "Soft"
-    local soundProfSeg = groupbox:AddSegmented("ThemeManager_SoundProfile", {
-        Text = "Sound Profile",
-        Values = { "Soft", "Mechanical", "Glass", "Retro" },
-        Default = tostring(savedSoundProf),
-        Tooltip = "Choose the UI audio pack; click a preset to preview",
-    })
-    soundProfSeg:OnChanged(function(prof)
-        if lib.SetSoundProfile then
-            lib:SetSoundProfile(prof)
-            if lib.Utility then lib.Utility.PlaySound("Click", nil, true) end
         end
     end)
 
