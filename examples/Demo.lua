@@ -17,12 +17,23 @@ if type(_G.__ExiumDemoCleanup) == "function" then
     pcall(_G.__ExiumDemoCleanup)
 end
 
--- Load ExiumHub UI Library + Addons (cache-busted for instant latest version)
-local REPO = "https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/"
-local CACHE = "?t=" .. tostring(os.time())
-local Library = loadstring(game:HttpGet(REPO .. "Library.lua" .. CACHE))()
-local ThemeManager = loadstring(game:HttpGet(REPO .. "addons/ThemeManager.lua" .. CACHE))()
-local SaveManager = loadstring(game:HttpGet(REPO .. "addons/SaveManager.lua" .. CACHE))()
+-- Load ExiumHub UI Library + Addons (automatically resolves latest commit SHA to bypass GitHub Raw CDN cache!)
+local HttpService = game:GetService("HttpService")
+local REF = _G.EXIUM_REF
+if not REF or REF == "" then
+    REF = "main"
+    pcall(function()
+        local raw = game:HttpGet("https://api.github.com/repos/bright696/ExiumHub-UI/commits/main")
+        local data = HttpService:JSONDecode(raw)
+        if type(data) == "table" and type(data.sha) == "string" and #data.sha >= 7 then
+            REF = data.sha
+        end
+    end)
+end
+local REPO = "https://raw.githubusercontent.com/bright696/ExiumHub-UI/" .. tostring(REF) .. "/"
+local Library = loadstring(game:HttpGet(REPO .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(REPO .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(REPO .. "addons/SaveManager.lua"))()
 
 local Toggles = Library.Toggles
 local Options = Library.Options
