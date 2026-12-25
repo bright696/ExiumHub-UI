@@ -61,6 +61,10 @@ function Tooltip.new(screenGui, connMgr)
 end
 
 function Tooltip:_updatePosition()
+    local gui = self._frame and self._frame.Parent
+    local scaler = gui and gui:FindFirstChild("ExiumDPIScale")
+    local dpi = (scaler and scaler:IsA("UIScale") and scaler.Scale > 0) and scaler.Scale or 1
+
     local mousePos = UserInputService:GetMouseLocation()
     local vp = Utility.GetViewportSize()
     local size = self._frame.AbsoluteSize
@@ -72,7 +76,7 @@ function Tooltip:_updatePosition()
     if y + size.Y + 10 > vp.Y then
         y = math.max(8, mousePos.Y - size.Y - 12)
     end
-    self._frame.Position = UDim2.fromOffset(x, y)
+    self._frame.Position = UDim2.fromOffset(math.floor(x / dpi + 0.5), math.floor(y / dpi + 0.5))
 end
 
 function Tooltip:Show(owner, text)

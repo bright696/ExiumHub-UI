@@ -3038,6 +3038,10 @@ function Tooltip.new(screenGui, connMgr)
 end
 
 function Tooltip:_updatePosition()
+    local gui = self._frame and self._frame.Parent
+    local scaler = gui and gui:FindFirstChild("ExiumDPIScale")
+    local dpi = (scaler and scaler:IsA("UIScale") and scaler.Scale > 0) and scaler.Scale or 1
+
     local mousePos = UserInputService:GetMouseLocation()
     local vp = Utility.GetViewportSize()
     local size = self._frame.AbsoluteSize
@@ -3049,7 +3053,7 @@ function Tooltip:_updatePosition()
     if y + size.Y + 10 > vp.Y then
         y = math.max(8, mousePos.Y - size.Y - 12)
     end
-    self._frame.Position = UDim2.fromOffset(x, y)
+    self._frame.Position = UDim2.fromOffset(math.floor(x / dpi + 0.5), math.floor(y / dpi + 0.5))
 end
 
 function Tooltip:Show(owner, text)
@@ -4056,7 +4060,7 @@ function Popovers:Close(instant)
         if instant then
             closingPopup:Destroy()
         else
-            local w = closingPopup.AbsoluteSize.X
+            local w = closingPopup.Size.X.Offset
             local isDrop = (closingPopup.Name == "DropdownPopover")
             if isDrop then
                 closingPopup.ClipsDescendants = true
@@ -4091,25 +4095,41 @@ function Popovers:IsOpenFor(owner)
     return self._current ~= nil and self._currentOwner == owner
 end
 
-function Popovers:_positionPopup(popup, anchorFrame, width, estHeight)
-    local vp = Utility.GetViewportSize()
-    local pos = anchorFrame.AbsolutePosition
-    local size = anchorFrame.AbsoluteSize
-    local x = pos.X
-    local y = pos.Y + size.Y + 4
-
-    if x + width + 10 > vp.X then
-        x = math.max(8, vp.X - width - 10)
+function Popovers:_getDPIScale()
+    local scaler = self._gui and self._gui:FindFirstChild("ExiumDPIScale")
+    if scaler and scaler:IsA("UIScale") and scaler.Scale > 0 then
+        return scaler.Scale
     end
-    if y + estHeight + 12 > vp.Y then
-        local aboveY = pos.Y - estHeight - 4
+    return 1
+end
+
+function Popovers:_positionPopup(popup, anchorFrame, width, estHeight)
+    local dpi = self:_getDPIScale()
+    local layerPos = self._layer.AbsolutePosition
+    local vp = Utility.GetViewportSize()
+    local vpW = vp.X / dpi
+    local vpH = vp.Y / dpi
+
+    -- Convert anchor's GuiInset-relative AbsolutePosition into self._layer's IgnoreGuiInset + UIScale local space
+    local ax = (anchorFrame.AbsolutePosition.X - layerPos.X) / dpi
+    local ay = (anchorFrame.AbsolutePosition.Y - layerPos.Y) / dpi
+    local ah = anchorFrame.AbsoluteSize.Y / dpi
+
+    local x = ax
+    local y = ay + ah + 4
+
+    if x + width + 10 > vpW then
+        x = math.max(8, vpW - width - 10)
+    end
+    if y + estHeight + 12 > vpH then
+        local aboveY = ay - estHeight - 4
         if aboveY >= 8 then
             y = aboveY
         else
-            y = math.max(8, vp.Y - estHeight - 12)
+            y = math.max(8, vpH - estHeight - 12)
         end
     end
-    popup.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+    popup.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
 end
 
 -- ============================================================================
@@ -4128,7 +4148,8 @@ function Popovers:OpenDropdown(owner, anchorFrame, opts)
     if searchable == nil then
         searchable = (#values > 6)
     end
-    local width = math.max(anchorFrame.AbsoluteSize.X, 175)
+    local dpi = self:_getDPIScale()
+    local width = math.max(math.floor(anchorFrame.AbsoluteSize.X / dpi + 0.5), 175)
     local maxVisible = opts.MaxVisible or 7
     local rowHeight = 26
     local listHeight = math.min(#values, maxVisible) * (rowHeight + 2) + 10
