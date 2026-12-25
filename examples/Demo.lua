@@ -1,7 +1,7 @@
 -- ============================================================================
--- ExiumHub UI Library v3.0.0 | Complete All-Features Interactive Demo
+-- ExiumHub UI Library v4.0.0 | Complete All-Features Interactive Demo
 -- Run directly via:
--- loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua?t=" .. tostring(os.time())))()
+-- loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua"))()
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -39,16 +39,16 @@ local Toggles = Library.Toggles
 local Options = Library.Options
 
 -- ============================================================================
--- 1. LOADING SPLASH SCREEN (v3.0)
+-- 1. LOADING SPLASH SCREEN (v4.0)
 -- ============================================================================
 Library:ShowSplash({
     Title = "ExiumHub",
-    Subtitle = "UI Library v3.0 • Full Feature Demo",
+    Subtitle = "UI Library v4.0 • Full Feature Demo",
     Duration = 1.4,
     Steps = {
-        "Initializing ExiumHub v3.0 Core...",
-        "Restoring Saved Layout & 21 Visual Themes...",
-        "Preparing 3D Viewport & Floating Mini HUD Widgets...",
+        "Initializing ExiumHub v4.0 Core...",
+        "Restoring Layout, Themes & Sound Profile...",
+        "Preparing Spotlight Tour, Aurora FX & Mini HUD...",
         "Ready to launch!",
     },
 })
@@ -107,7 +107,7 @@ local wFpsBar = miniWidget:AddBar("FPS Stability", 1, "Accent")
 -- ============================================================================
 local Window = Library:CreateWindow({
     Title = "ExiumHub",
-    Footer = "v3.0.0 • Complete Feature Demo",
+    Footer = "v4.0.0 • Complete Feature Demo",
     Icon = "terminal",
     Size = UDim2.fromOffset(770, 530),
     Center = true,
@@ -116,7 +116,7 @@ local Window = Library:CreateWindow({
     ShowSearch = true,
     ShowProfile = true,
     NotifySide = "Right",
-    AccountPromo = true, -- Auto-shows centered ExiumHub Account Rewards popup for guest users
+    AccountPromo = true, -- Auto-shows redesigned ExiumHub Free Rewards popup for guest users
 })
 
 -- Sidebar Sections & Tabs
@@ -140,7 +140,7 @@ GamesBox:AddGameShowcase({
     FetchStatuses = true,
 })
 local liveBadge = GamesBox:AddBadge({
-    Text = "ExiumHub UI v3.0 • Open Settings for Visual Theme Grid, Theme Share Codes, Custom Background & Performance Mode!",
+    Text = "ExiumHub UI v4.0 • Right-click any control for Context Menu (Pin / Reset / Copy) • Try Guided Tour & Aurora FX!",
     Type = "Success",
 })
 
@@ -204,21 +204,29 @@ QuickBox:AddSegmented("QuickTheme", {
 QuickBox:AddDivider("Interactive Panels")
 
 QuickBox:AddButton({
-    Text = "Key System Panel",
+    Text = "Start Guided Tour",
     Primary = true,
     Func = function()
-        Library:CreateKeySystem({
-            Title = "ExiumHub",
-            Subtitle = "Live Backend Key Verification",
-            AutoVerify = false,
-            WaitForKey = false,
-            OnSuccess = function()
-                Library:Notify({ Title = "Key Verified", Description = "Authenticated via ExiumHub API!", Type = "Success", Time = 4 })
-            end,
-        })
+        Library:StartTour()
     end,
 }):AddButton("Account Promo Popup", function()
     Window:ShowAccountPromo()
+end)
+
+QuickBox:AddButton("Key System Panel", function()
+    Library:CreateKeySystem({
+        Title = "ExiumHub",
+        Subtitle = "Live Backend Key Verification",
+        AutoVerify = false,
+        WaitForKey = false,
+        OnSuccess = function()
+            Library:Notify({ Title = "Key Verified", Description = "Authenticated via ExiumHub API!", Type = "Success", Time = 4 })
+        end,
+    })
+end):AddButton("Replay Splash", function()
+    task.spawn(function()
+        Library:ShowSplash({ Title = "ExiumHub", Subtitle = "v4.0 Loading Preview", Duration = 1.2 })
+    end)
 end)
 
 QuickBox:AddButton("Modal Input Dialog", function()
@@ -228,7 +236,7 @@ QuickBox:AddButton("Modal Input Dialog", function()
         Icon = "sparkles",
         Input = {
             Placeholder = "Enter status text...",
-            Default = "ExiumHub v2.0 • Running Smoothly",
+            Default = "ExiumHub v4.0 • Running Smoothly",
         },
         Buttons = {
             { Text = "Cancel", Style = "Secondary" },
@@ -241,28 +249,6 @@ QuickBox:AddButton("Modal Input Dialog", function()
                         Window:SetFooter(val)
                         Library:Notify({ Title = "Updated", Description = "Banner set to: " .. val, Type = "Success", Time = 3 })
                     end
-                end,
-            },
-        },
-    })
-end):AddButton("Replay Splash", function()
-    task.spawn(function()
-        Library:ShowSplash({ Title = "ExiumHub", Subtitle = "v2.0 Loading Preview", Duration = 1.2 })
-    end)
-end)
-
-QuickBox:AddButton("Toast + Action", function()
-    Library:Notify({
-        Title = "Interactive Toast",
-        Description = "Hover to pause countdown! Also logged in the top-right Bell history.",
-        Type = "Success",
-        Time = 5,
-        Buttons = {
-            {
-                Text = "Awesome!",
-                Style = "Primary",
-                Callback = function()
-                    Library:Notify({ Title = "Clicked!", Description = "Toast button callback triggered.", Type = "Info", Time = 2.5 })
                 end,
             },
         },
@@ -367,7 +353,28 @@ BasicBox:AddSortableList("DemoPriority", {
     end,
 })
 
-local SelectBox = ComponentsTab:AddRightGroupbox("Dropdowns, Pickers & Actions", "layers")
+local SelectBox = ComponentsTab:AddRightGroupbox("Dropdowns, Cards & Pickers", "layers")
+
+SelectBox:AddCardSelector("DemoVisualMode", {
+    Text = "Visual Card Selector (v4.0)",
+    Columns = 2,
+    CardHeight = 62,
+    Default = "Balanced",
+    Values = {
+        { Value = "Balanced",    Title = "Balanced",    Desc = "Smooth animations & standard glow", Icon = "sparkles", Color = "Accent",  Badge = "DEF" },
+        { Value = "Performance", Title = "Performance", Desc = "Zero blur, instant UI response",    Icon = "zap",      Color = "Success", Badge = "FPS" },
+        { Value = "Cinematic",   Title = "Cinematic",   Desc = "Aurora orbs & liquid glass look",   Icon = "flame",    Color = "Warning" },
+        { Value = "Minimal",     Title = "Minimal",     Desc = "Clean dark obsidian workspace",     Icon = "shield",   Color = "Info" },
+    },
+    Callback = function(mode)
+        Library:Notify({
+            Title = "Mode Selected",
+            Description = "Switched visual card profile to <b>" .. tostring(mode) .. "</b>",
+            Type = "Success",
+            Time = 2.5,
+        })
+    end,
+})
 
 SelectBox:AddDropdown("SingleDrop", {
     Text = "Searchable Single Dropdown",
@@ -826,8 +833,8 @@ track(RunService.RenderStepped:Connect(function()
 end))
 
 Library:Notify({
-    Title = "ExiumHub UI v3.0 Demo",
-    Description = "Loaded! Drag the <b>Mini Monitor</b> HUD, test <b>Priority List</b> in Components, or customize Themes & Background in <b>Settings</b>.",
+    Title = "ExiumHub UI v4.0 Demo",
+    Description = "Loaded! Click <b>Start Guided Tour</b> on Dashboard, test <b>Visual Card Selector</b> & <b>Right-Click Menu</b> in Components, or enable <b>Aurora FX & Sound Packs</b> in Settings!",
     Type = "Success",
     Time = 5,
 })

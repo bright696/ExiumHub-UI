@@ -15,12 +15,23 @@ local Popovers = __exium_require("Systems/Popovers")
 local KeySystem = __exium_require("Systems/KeySystem")
 local Splash = __exium_require("Systems/Splash")
 local Widgets = __exium_require("Systems/Widgets")
+local Tour = __exium_require("Systems/Tour")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
+-- Restore persisted audio settings on startup
+do
+    local savedSnd = UIState.Get("SoundEnabled", nil)
+    if type(savedSnd) == "boolean" then Utility.SoundEnabled = savedSnd end
+    local savedProf = UIState.Get("SoundProfile", nil)
+    if type(savedProf) == "string" then Utility.SetSoundProfile(savedProf) end
+    local savedVol = UIState.Get("SoundVolume", nil)
+    if type(savedVol) == "number" then Utility.SetSoundVolume(savedVol) end
+end
+
 local Library = {
-    Version = "3.0.0",
+    Version = "4.0.0",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
@@ -32,6 +43,7 @@ local Library = {
     Locale = Locale,
     UIState = UIState,
     Widgets = Widgets,
+    Tour = Tour,
     Utility = Utility,
     Services = Services,
     _windows = {},
@@ -149,6 +161,28 @@ function Library:SetBackgroundOpacity(opacity)
             win:SetBackgroundOpacity(opacity)
         end
     end
+end
+
+function Library:SetBackgroundEffect(mode)
+    local m = tostring(mode or "Off")
+    UIState.Set("BackgroundEffect", m)
+    for _, win in ipairs(self._windows) do
+        if win.SetBackgroundEffect then
+            win:SetBackgroundEffect(m)
+        end
+    end
+end
+
+function Library:StartTour(stepsOrOpts, opts)
+    if type(stepsOrOpts) == "table" and #stepsOrOpts > 0 then
+        Tour.Start(self, stepsOrOpts, opts)
+    else
+        Tour.StartDefault(self, nil, stepsOrOpts)
+    end
+end
+
+function Library:StopTour()
+    Tour.Stop()
 end
 
 function Library:ResetUIState()
@@ -405,7 +439,21 @@ function Library:SetDPIScale(scale)
 end
 
 function Library:SetSoundEnabled(enabled)
-    Utility.SoundEnabled = (enabled == true)
+    local on = (enabled == true)
+    Utility.SoundEnabled = on
+    UIState.Set("SoundEnabled", on)
+end
+
+function Library:SetSoundProfile(profile)
+    if Utility.SetSoundProfile(profile) then
+        UIState.Set("SoundProfile", Utility.SoundProfile)
+        Utility.PlaySound("Click", nil, Utility.SoundEnabled)
+    end
+end
+
+function Library:SetSoundVolume(vol)
+    Utility.SetSoundVolume(vol)
+    UIState.Set("SoundVolume", Utility.SoundVolume)
 end
 
 function Library:RegisterIcon(name, assetId)

@@ -108,29 +108,101 @@ local function registerSearchable(ctx, holder, labelText)
     end
 end
 
--- Helper to bind Right-Click -> Pin / Unpin to Favorites Tab
+-- Helper to format any control's value cleanly for clipboard copy
+local function formatControlValue(val)
+    if type(val) == "table" then
+        local arr = {}
+        local isArray = (#val > 0)
+        if isArray then
+            for _, v in ipairs(val) do table.insert(arr, tostring(v)) end
+        else
+            for k, v in pairs(val) do
+                if v == true then table.insert(arr, tostring(k)) else table.insert(arr, tostring(k) .. "=" .. tostring(v)) end
+            end
+        end
+        return table.concat(arr, ", ")
+    end
+    return tostring(val)
+end
+
+-- Helper to bind Rich Right-Click Context Menu (Pin to Favorites, Reset to Default, Copy Value)
 local function bindFavoritePin(ctx, triggerGui, favSpec)
     if not triggerGui or not ctx.Window or ctx.IsFavorites then return end
-    if not ctx.Window.ToggleFavorite then return end
-    local function openPinMenu()
-        local isPinned = ctx.Window:IsFavorited(favSpec.Id)
-        ctx.Library._popovers:OpenContextMenu(favSpec, triggerGui, {
-            {
+    local lib = ctx.Library
+    local function openContextMenu()
+        local isTR = (Locale.Current == "TR")
+        local items = {}
+
+        if favSpec.Title and tostring(favSpec.Title) ~= "" then
+            table.insert(items, { Header = tostring(favSpec.Title) })
+        end
+
+        local canPin = (favSpec.CanPin ~= false) and (ctx.Window.ToggleFavorite ~= nil) and (favSpec.Kind ~= nil)
+        if canPin then
+            local isPinned = ctx.Window:IsFavorited(favSpec.Id)
+            table.insert(items, {
                 Text = isPinned and Locale.T("UnpinFromFavorites") or Locale.T("PinToFavorites"),
                 Icon = "star",
                 Color = isPinned and "Warning" or "Accent",
                 Callback = function()
                     ctx.Window:ToggleFavorite(favSpec)
                 end,
-            },
-        })
+            })
+        end
+
+        local hasReset = (favSpec.Default ~= nil) and favSpec.Source and type(favSpec.Source.SetValue) == "function"
+        local hasCopy = favSpec.Source and (favSpec.Source.Value ~= nil)
+        if canPin and (hasReset or hasCopy) then
+            table.insert(items, { Divider = true })
+        end
+
+        if hasReset then
+            table.insert(items, {
+                Text = isTR and "Varsayilana Sifirla" or "Reset to Default",
+                Icon = "rotate-ccw",
+                Color = "Text",
+                Callback = function()
+                    local def = favSpec.Default
+                    if type(def) == "table" then def = table.clone(def) end
+                    favSpec.Source:SetValue(def)
+                    lib:Notify({
+                        Title = isTR and "Sifirlandi" or "Reset to Default",
+                        Description = tostring(favSpec.Title or "Control") .. (isTR and " varsayilan degere donduruldu." or " restored to default."),
+                        Type = "Info",
+                        Time = 2.2,
+                    })
+                end,
+            })
+        end
+
+        if hasCopy then
+            table.insert(items, {
+                Text = isTR and "Degeri Kopyala" or "Copy Value",
+                Icon = "copy",
+                Color = "TextMuted",
+                Callback = function()
+                    local str = formatControlValue(favSpec.Source.Value)
+                    Services.CopyToClipboard(str)
+                    lib:Notify({
+                        Title = isTR and "Kopyalandi" or "Value Copied",
+                        Description = "<b>" .. Utility.EscapeRichText(str) .. "</b>",
+                        Type = "Success",
+                        Time = 2.2,
+                    })
+                end,
+            })
+        end
+
+        if #items > 0 then
+            lib._popovers:OpenContextMenu(favSpec, triggerGui, items)
+        end
     end
     if triggerGui:IsA("GuiButton") then
-        triggerGui.MouseButton2Click:Connect(openPinMenu)
+        triggerGui.MouseButton2Click:Connect(openContextMenu)
     else
         triggerGui.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton2 then
-                openPinMenu()
+                openContextMenu()
             end
         end)
     end
@@ -619,6 +691,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Kind = "Toggle",
             Title = text,
             Source = toggle,
+            Default = defaultVal,
         })
 
         if idx and not ctx.IsFavorites then lib.Toggles[idx] = toggle end
@@ -912,6 +985,7 @@ function Elements.Attach(target, containerFrame, ctx)
             Kind = "Slider",
             Title = text,
             Source = slider,
+            Default = Utility.Round(defaultVal, rounding),
             Suffix = suffix,
             Prefix = prefix,
         })
@@ -1366,6 +1440,13 @@ function Elements.Attach(target, containerFrame, ctx)
         updateDisplay()
         if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
         registerSearchable(ctx, holder, text or idx)
+        bindFavoritePin(ctx, dropBtn, {
+            Id = "Dropdown_" .. tostring(idx or text),
+            Title = tostring(text or idx),
+            Source = dropdown,
+            Default = cfg.Default,
+            CanPin = false,
+        })
 
         if idx then lib.Options[idx] = dropdown end
         return dropdown
@@ -4445,6 +4526,309 @@ function Elements.Attach(target, containerFrame, ctx)
             return self
         end
         return gridObj
+    end
+
+    -- 26. ADD VISUAL CARD SELECTOR (Rich Icon + Title + Subtitle Card Grid Selector!)
+    function target:AddCardSelector(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("CardSelector_" .. tostring(math.random(1000, 9999)))
+        end
+        cfg = cfg or {}
+        local text = cfg.Text
+        local hasLabel = (text ~= nil and tostring(text) ~= "")
+        local cols = math.clamp(tonumber(cfg.Columns) or 2, 1, 4)
+        local cardH = tonumber(cfg.CardHeight) or 64
+        local rawItems = (type(cfg.Values) == "table") and cfg.Values or {}
+
+        local normalized = {}
+        for _, it in ipairs(rawItems) do
+            if type(it) == "table" then
+                local val = it.Value or it.Title or it.Name or "Option"
+                table.insert(normalized, {
+                    Value = val,
+                    Title = tostring(it.Title or it.Name or val),
+                    Desc = tostring(it.Desc or it.Description or ""),
+                    Icon = it.Icon or "sparkles",
+                    Badge = it.Badge,
+                    Color = it.Color,
+                })
+            else
+                table.insert(normalized, {
+                    Value = it,
+                    Title = tostring(it),
+                    Desc = "",
+                    Icon = "check",
+                })
+            end
+        end
+
+        local defaultVal = cfg.Default
+        if defaultVal == nil and normalized[1] then
+            defaultVal = normalized[1].Value
+        end
+
+        local holder = Utility.Create("Frame", {
+            Name = "CardSelector_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Utility.ListLayout(holder, 5)
+
+        if hasLabel then
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -4, 0, 16),
+                BackgroundTransparency = 1,
+                Text = tostring(text),
+                Font = Themes.Font,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextMuted" })
+        end
+
+        local rowsCount = math.max(1, math.ceil(#normalized / cols))
+        local gridGap = 6
+        local gridH = rowsCount * cardH + (rowsCount - 1) * gridGap
+
+        local gridFrame = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, gridH),
+            BackgroundTransparency = 1,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Utility.Create("UIGridLayout", {
+            CellSize = UDim2.new(1 / cols, -math.floor(gridGap * (cols - 1) / cols), 0, cardH),
+            CellPadding = UDim2.fromOffset(gridGap, gridGap),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = gridFrame,
+        })
+
+        local selector = {
+            Type = "CardSelector",
+            Index = idx,
+            Text = tostring(text or idx),
+            Value = defaultVal,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then
+            table.insert(selector._callbacks, cfg.Callback)
+        end
+
+        local tileRefs = {}
+
+        local function syncSelection(animate)
+            local dur = animate and 0.16 or 0
+            local curAcc = Themes.GetColor("Accent")
+            local curBorder = Themes.GetColor("Border")
+            local curSurf = Themes.GetColor("InputBackground")
+            local curText = Themes.GetColor("Text")
+            local curMuted = Themes.GetColor("TextMuted")
+
+            for _, ref in ipairs(tileRefs) do
+                local isSel = (selector.Value == ref.Value)
+                local tileAcc = ref.Color and Themes.GetColor(ref.Color) or curAcc
+                Utility.Tween(ref.Btn, dur, {
+                    BackgroundColor3 = isSel and tileAcc or curSurf,
+                    BackgroundTransparency = isSel and 0.84 or 0.05,
+                })
+                Utility.Tween(ref.Stroke, dur, {
+                    Color = isSel and tileAcc or curBorder,
+                    Thickness = isSel and 1.6 or 1,
+                    Transparency = isSel and 0.06 or 0.42,
+                })
+                if ref.CheckDot then
+                    Utility.Tween(ref.CheckDot, dur, {
+                        BackgroundTransparency = isSel and 0.05 or 1,
+                    })
+                    if ref.CheckIcon then
+                        Utility.Tween(ref.CheckIcon, dur, { ImageTransparency = isSel and 0 or 1 })
+                    end
+                end
+                if ref.IconBox then
+                    Utility.Tween(ref.IconBox, dur, {
+                        BackgroundColor3 = tileAcc,
+                        BackgroundTransparency = isSel and 0.18 or 0.82,
+                    })
+                end
+                if ref.IconImg then
+                    Utility.Tween(ref.IconImg, dur, {
+                        ImageColor3 = isSel and Color3.fromRGB(255, 255, 255) or tileAcc,
+                    })
+                end
+                ref.TitleLbl.TextColor3 = isSel and curText or curMuted
+            end
+        end
+
+        for i, item in ipairs(normalized) do
+            local tileAcc = item.Color and Themes.GetColor(item.Color) or Themes.GetColor("Accent")
+            local btn = Utility.Create("TextButton", {
+                Name = "CardOpt_" .. tostring(item.Value),
+                BackgroundColor3 = Themes.GetColor("InputBackground"),
+                BackgroundTransparency = 0.05,
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = i,
+                ClipsDescendants = true,
+                ZIndex = 12,
+                Parent = gridFrame,
+            })
+            Utility.Corner(btn, 8)
+            local st = Utility.Stroke(btn, Themes.GetColor("Border"), 1, 0.42)
+
+            local iconBox = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(28, 28),
+                Position = UDim2.new(0, 9, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = tileAcc,
+                BackgroundTransparency = 0.82,
+                ZIndex = 13,
+                Parent = btn,
+            })
+            Utility.Corner(iconBox, 7)
+            local icImg = Icons.Create(iconBox, item.Icon, 14, tileAcc, 14)
+            if icImg then
+                icImg.Position = UDim2.fromScale(0.5, 0.5)
+                icImg.AnchorPoint = Vector2.new(0.5, 0.5)
+            end
+
+            local hasDesc = (item.Desc ~= "")
+            local titleLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -68, 0, hasDesc and 16 or 22),
+                Position = UDim2.new(0, 44, hasDesc and 0 or 0.5, hasDesc and 10 or 0),
+                AnchorPoint = Vector2.new(0, hasDesc and 0 or 0.5),
+                BackgroundTransparency = 1,
+                Text = item.Title,
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 13,
+                Parent = btn,
+            })
+
+            if hasDesc then
+                local descLbl = Utility.Create("TextLabel", {
+                    Size = UDim2.new(1, -54, 0, 26),
+                    Position = UDim2.new(0, 44, 0, 27),
+                    BackgroundTransparency = 1,
+                    Text = item.Desc,
+                    Font = Themes.Font,
+                    TextSize = 9,
+                    TextWrapped = true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextYAlignment = Enum.TextYAlignment.Top,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 13,
+                    Parent = btn,
+                })
+                Themes.Register(descLbl, { TextColor3 = "TextDim" })
+            end
+
+            if item.Badge then
+                local bPill = Utility.Create("TextLabel", {
+                    Size = UDim2.new(0, 0, 0, 14),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    Position = UDim2.new(1, -28, 0, 7),
+                    AnchorPoint = Vector2.new(1, 0),
+                    BackgroundColor3 = tileAcc,
+                    BackgroundTransparency = 0.78,
+                    Text = " " .. string.upper(tostring(item.Badge)) .. " ",
+                    TextColor3 = tileAcc,
+                    Font = Themes.FontBold,
+                    TextSize = 8,
+                    ZIndex = 14,
+                    Parent = btn,
+                })
+                Utility.Corner(bPill, 4)
+            end
+
+            -- Active checkmark badge top-right
+            local checkDot = Utility.Create("Frame", {
+                Size = UDim2.fromOffset(16, 16),
+                Position = UDim2.new(1, -7, 0, 7),
+                AnchorPoint = Vector2.new(1, 0),
+                BackgroundColor3 = tileAcc,
+                BackgroundTransparency = 1,
+                ZIndex = 14,
+                Parent = btn,
+            })
+            Utility.Corner(checkDot, 8)
+            local checkIc = Icons.Create(checkDot, "check", 10, Color3.fromRGB(255, 255, 255), 15)
+            if checkIc then
+                checkIc.Position = UDim2.fromScale(0.5, 0.5)
+                checkIc.AnchorPoint = Vector2.new(0.5, 0.5)
+                checkIc.ImageTransparency = 1
+            end
+
+            table.insert(tileRefs, {
+                Value = item.Value,
+                Color = item.Color,
+                Btn = btn,
+                Stroke = st,
+                IconBox = iconBox,
+                IconImg = icImg,
+                TitleLbl = titleLbl,
+                CheckDot = checkDot,
+                CheckIcon = checkIc,
+            })
+
+            btn.MouseEnter:Connect(function()
+                if selector.Value ~= item.Value then
+                    Utility.Tween(st, 0.12, { Transparency = 0.18 })
+                end
+            end)
+            btn.MouseLeave:Connect(function()
+                if selector.Value ~= item.Value then
+                    Utility.Tween(st, 0.12, { Transparency = 0.42 })
+                end
+            end)
+            btn.MouseButton1Click:Connect(function()
+                Utility.PlaySound("Click")
+                selector:SetValue(item.Value)
+            end)
+        end
+
+        function selector:SetValue(val, silent)
+            local changed = (self.Value ~= val)
+            self.Value = val
+            syncSelection(true)
+            if changed and not silent then
+                for _, fn in ipairs(self._callbacks) do
+                    task.spawn(fn, self.Value)
+                end
+                lib._notifyDependencyUpdate()
+            end
+        end
+
+        function selector:OnChanged(fn)
+            if type(fn) == "function" then table.insert(self._callbacks, fn) end
+            return self
+        end
+
+        Themes.RegisterCallback(function()
+            if holder and holder.Parent then syncSelection(false) end
+        end)
+
+        syncSelection(false)
+        if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
+        registerSearchable(ctx, holder, text or idx)
+        bindFavoritePin(ctx, gridFrame, {
+            Id = "CardSelector_" .. tostring(idx or text),
+            Title = tostring(text or idx),
+            Source = selector,
+            Default = defaultVal,
+            CanPin = false,
+        })
+
+        if idx and not ctx.IsFavorites then lib.Options[idx] = selector end
+        return selector
     end
 end
 

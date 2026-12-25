@@ -531,26 +531,65 @@ function Utility.InputMatchesKey(input, keyName)
 end
 
 -- ============================================================================
--- OPTIONAL SUBTLE UI SOUNDS
+-- OPTIONAL SUBTLE UI SOUNDS (Multi-Profile & Adjustable Volume)
 -- ============================================================================
 Utility.SoundEnabled = false
-local SOUND_IDS = {
-    Click = "rbxassetid://6895079853",
-    Toggle = "rbxassetid://6895079853",
-    Notify = "rbxassetid://4590662766",
-    Hover = "rbxassetid://6895079853",
+Utility.SoundProfile = "Soft" -- "Soft" | "Mechanical" | "Glass" | "Retro"
+Utility.SoundVolume = 0.35
+Utility.SoundProfiles = { "Soft", "Mechanical", "Glass", "Retro" }
+
+local SOUND_PRESETS = {
+    Soft = {
+        Click  = { Id = "rbxassetid://6895079853", Speed = 1.00, Mult = 0.85 },
+        Toggle = { Id = "rbxassetid://6895079853", Speed = 1.18, Mult = 0.90 },
+        Notify = { Id = "rbxassetid://4590662766", Speed = 1.00, Mult = 0.95 },
+        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.42, Mult = 0.30 },
+    },
+    Mechanical = {
+        Click  = { Id = "rbxassetid://421058925",  Speed = 1.15, Mult = 0.95 },
+        Toggle = { Id = "rbxassetid://421058925",  Speed = 1.35, Mult = 1.00 },
+        Notify = { Id = "rbxassetid://4590662766", Speed = 1.08, Mult = 0.95 },
+        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.65, Mult = 0.25 },
+    },
+    Glass = {
+        Click  = { Id = "rbxassetid://6895079853", Speed = 1.72, Mult = 0.80 },
+        Toggle = { Id = "rbxassetid://6895079853", Speed = 1.95, Mult = 0.85 },
+        Notify = { Id = "rbxassetid://4590662766", Speed = 1.28, Mult = 0.90 },
+        Hover  = { Id = "rbxassetid://6895079853", Speed = 2.15, Mult = 0.24 },
+    },
+    Retro = {
+        Click  = { Id = "rbxassetid://6895079853", Speed = 0.76, Mult = 0.90 },
+        Toggle = { Id = "rbxassetid://6895079853", Speed = 0.92, Mult = 0.95 },
+        Notify = { Id = "rbxassetid://4590662766", Speed = 0.84, Mult = 0.95 },
+        Hover  = { Id = "rbxassetid://6895079853", Speed = 1.08, Mult = 0.28 },
+    },
 }
 
-function Utility.PlaySound(kind, volume)
-    if not Utility.SoundEnabled then return end
-    local id = SOUND_IDS[kind]
-    if not id then return end
+function Utility.SetSoundProfile(profile)
+    local p = tostring(profile or "Soft")
+    if SOUND_PRESETS[p] then
+        Utility.SoundProfile = p
+        return true
+    end
+    return false
+end
+
+function Utility.SetSoundVolume(vol)
+    Utility.SoundVolume = math.clamp(tonumber(vol) or 0.35, 0.05, 1.0)
+end
+
+function Utility.PlaySound(kind, volumeOverride, forcePlay)
+    if not Utility.SoundEnabled and not forcePlay then return end
+    local preset = SOUND_PRESETS[Utility.SoundProfile] or SOUND_PRESETS.Soft
+    local cfg = preset[kind] or preset.Click
+    if not cfg then return end
+    local finalVol = volumeOverride or math.clamp((Utility.SoundVolume or 0.35) * (cfg.Mult or 1), 0.02, 1.5)
     task.spawn(function()
         local ok, s = pcall(function()
             local sound = Instance.new("Sound")
-            sound.SoundId = id
-            sound.Volume = volume or (kind == "Hover" and 0.08 or 0.22)
-            sound.PlaybackSpeed = (kind == "Toggle" and 1.15) or (kind == "Hover" and 1.4) or 1.0
+            sound.SoundId = cfg.Id
+            sound.Volume = finalVol
+            sound.PlaybackSpeed = cfg.Speed or 1.0
             sound.Parent = Services.SoundService
             sound:Play()
             return sound

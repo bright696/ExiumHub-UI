@@ -782,8 +782,17 @@ function Popovers:OpenContextMenu(owner, anchorFrame, items)
     self:Close(true)
     if not items or #items == 0 then return end
 
-    local width = 166
-    local height = #items * 28 + 10
+    local width = 196
+    local height = 10
+    for _, item in ipairs(items) do
+        if item.Divider then
+            height += 9
+        elseif item.Header then
+            height += 22
+        else
+            height += 28
+        end
+    end
     self._blocker.Visible = true
     self._currentOwner = owner
 
@@ -796,70 +805,108 @@ function Popovers:OpenContextMenu(owner, anchorFrame, items)
     })
     local sc = Utility.Create("UIScale", { Scale = 0.92, Parent = popup })
     Themes.Register(popup, { BackgroundColor3 = "SurfaceElevated" })
-    Utility.Corner(popup, 8)
-    Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.35)
+    Utility.Corner(popup, 9)
+    local ctxStroke = Utility.Stroke(popup, Themes.GetColor("BorderStrong"), 1, 0.30)
+    Themes.Register(ctxStroke, { Color = "BorderStrong" })
     Utility.Padding(popup, 5, 5, 5, 5)
     Utility.ListLayout(popup, 2)
     self._current = popup
 
-    -- Position near cursor if available, else anchorFrame
+    -- Position cleanly at cursor (DPI-scale & viewport clamped)
+    local dpi = self:_getDPIScale()
     local mousePos = UserInputService:GetMouseLocation()
     local vp = Utility.GetViewportSize()
-    local x = math.clamp(mousePos.X + 4, 8, math.max(8, vp.X - width - 10))
-    local y = math.clamp(mousePos.Y + 4, 8, math.max(8, vp.Y - height - 10))
-    popup.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+    local vpW = vp.X / dpi
+    local vpH = vp.Y / dpi
+    local mx = mousePos.X / dpi
+    local my = mousePos.Y / dpi
+    local x = math.clamp(mx + 4, 8, math.max(8, vpW - width - 10))
+    local y = math.clamp(my + 4, 8, math.max(8, vpH - height - 10))
+    popup.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
 
     Utility.Tween(sc, 0.18, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     Utility.Tween(popup, 0.16, { BackgroundTransparency = 0.02 })
 
     for _, item in ipairs(items) do
-        local row = Utility.Create("TextButton", {
-            Size = UDim2.new(1, 0, 0, 26),
-            BackgroundColor3 = Themes.GetColor("SurfaceHover"),
-            BackgroundTransparency = 1,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 147,
-            Parent = popup,
-        })
-        Utility.Corner(row, 6)
+        if item.Divider then
+            local divWrap = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 7),
+                BackgroundTransparency = 1,
+                ZIndex = 147,
+                Parent = popup,
+            })
+            local line = Utility.Create("Frame", {
+                Size = UDim2.new(1, -10, 0, 1),
+                Position = UDim2.new(0, 5, 0.5, 0),
+                BorderSizePixel = 0,
+                BackgroundTransparency = 0.45,
+                ZIndex = 148,
+                Parent = divWrap,
+            })
+            Themes.Register(line, { BackgroundColor3 = "Border" })
+        elseif item.Header then
+            local hLbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -12, 0, 20),
+                BackgroundTransparency = 1,
+                Text = "  " .. tostring(item.Header),
+                Font = Themes.FontBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 147,
+                Parent = popup,
+            })
+            Themes.Register(hLbl, { TextColor3 = "TextDim" })
+        else
+            local row = Utility.Create("TextButton", {
+                Size = UDim2.new(1, 0, 0, 26),
+                BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+                BackgroundTransparency = 1,
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 147,
+                Parent = popup,
+            })
+            Utility.Corner(row, 6)
 
-        local tx = 8
-        if item.Icon then
-            local ic = Icons.Create(row, item.Icon, 12, Themes.GetColor(item.Color or "Accent"), 148)
-            if ic then
-                ic.Position = UDim2.new(0, 8, 0.5, 0)
-                ic.AnchorPoint = Vector2.new(0, 0.5)
-                tx = 26
+            local tx = 8
+            if item.Icon then
+                local ic = Icons.Create(row, item.Icon, 12, Themes.GetColor(item.Color or "Accent"), 148)
+                if ic then
+                    ic.Position = UDim2.new(0, 8, 0.5, 0)
+                    ic.AnchorPoint = Vector2.new(0, 0.5)
+                    tx = 26
+                end
             end
+
+            Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -(tx + 6), 1, 0),
+                Position = UDim2.new(0, tx, 0, 0),
+                BackgroundTransparency = 1,
+                Text = tostring(item.Text or "Action"),
+                TextColor3 = Themes.GetColor(item.Color or "Text"),
+                Font = Themes.FontBold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 148,
+                Parent = row,
+            })
+
+            row.MouseEnter:Connect(function()
+                Utility.Tween(row, 0.1, { BackgroundTransparency = 0.2 })
+            end)
+            row.MouseLeave:Connect(function()
+                Utility.Tween(row, 0.1, { BackgroundTransparency = 1 })
+            end)
+            row.MouseButton1Click:Connect(function()
+                Utility.PlaySound("Click")
+                self:Close(false)
+                if type(item.Callback) == "function" then
+                    task.spawn(item.Callback)
+                end
+            end)
         end
-
-        Utility.Create("TextLabel", {
-            Size = UDim2.new(1, -(tx + 6), 1, 0),
-            Position = UDim2.new(0, tx, 0, 0),
-            BackgroundTransparency = 1,
-            Text = tostring(item.Text or "Action"),
-            TextColor3 = Themes.GetColor(item.Color or "Text"),
-            Font = Themes.FontBold,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 148,
-            Parent = row,
-        })
-
-        row.MouseEnter:Connect(function()
-            Utility.Tween(row, 0.1, { BackgroundTransparency = 0.2 })
-        end)
-        row.MouseLeave:Connect(function()
-            Utility.Tween(row, 0.1, { BackgroundTransparency = 1 })
-        end)
-        row.MouseButton1Click:Connect(function()
-            Utility.PlaySound("Click")
-            self:Close(false)
-            if type(item.Callback) == "function" then
-                task.spawn(item.Callback)
-            end
-        end)
     end
 end
 

@@ -390,6 +390,19 @@ function ThemeManager:CreateThemeManager(groupbox)
         end
     end)
 
+    local savedBgEff = uiState and uiState.Get("BackgroundEffect", "Off") or "Off"
+    local bgEffDrop = groupbox:AddDropdown("ThemeManager_BgEffect", {
+        Text = "Animated Background Effect",
+        Values = { "Off", "Aurora", "Particles", "Aurora + Particles" },
+        Default = tostring(savedBgEff),
+        Tooltip = "Subtle animated aurora glow & floating particles inside the window (auto-pauses in Performance Mode)",
+    })
+    bgEffDrop:OnChanged(function(mode)
+        if lib.SetBackgroundEffect then
+            lib:SetBackgroundEffect(mode)
+        end
+    end)
+
     groupbox:AddDivider("Window & Performance")
 
     local savedAnim = uiState and uiState.Get("AnimationStyle", "Pop") or "Pop"
@@ -456,13 +469,53 @@ function ThemeManager:CreateThemeManager(groupbox)
         end)
     end
 
+    local savedSound = uiState and (uiState.Get("SoundEnabled", false) == true) or (lib.Utility and lib.Utility.SoundEnabled == true)
     local soundToggle = groupbox:AddToggle("ThemeManager_Sounds", {
         Text = "UI Click Sounds",
-        Default = false,
+        Default = savedSound,
     })
     soundToggle:OnChanged(function(on)
         lib:SetSoundEnabled(on)
+        if on and lib.Utility then
+            lib.Utility.PlaySound("Click", nil, true)
+        end
     end)
+
+    local savedSoundProf = uiState and uiState.Get("SoundProfile", "Soft") or (lib.Utility and lib.Utility.SoundProfile) or "Soft"
+    local soundProfSeg = groupbox:AddSegmented("ThemeManager_SoundProfile", {
+        Text = "Sound Profile",
+        Values = { "Soft", "Mechanical", "Glass", "Retro" },
+        Default = tostring(savedSoundProf),
+        Tooltip = "Choose the UI audio pack; click a preset to preview",
+    })
+    soundProfSeg:OnChanged(function(prof)
+        if lib.SetSoundProfile then
+            lib:SetSoundProfile(prof)
+            if lib.Utility then lib.Utility.PlaySound("Click", nil, true) end
+        end
+    end)
+
+    local savedSoundVol = math.floor(((uiState and uiState.Get("SoundVolume", 0.35) or 0.35) * 100) + 0.5)
+    local soundVolSlider = groupbox:AddSlider("ThemeManager_SoundVolume", {
+        Text = "Sound Volume",
+        Default = math.clamp(savedSoundVol, 5, 100),
+        Min = 5,
+        Max = 100,
+        Rounding = 0,
+        Suffix = "%",
+    })
+    soundVolSlider:OnChanged(function(v)
+        if lib.SetSoundVolume then
+            lib:SetSoundVolume(v / 100)
+        end
+    end)
+    if soundVolSlider.OnRelease then
+        soundVolSlider:OnRelease(function()
+            if lib.Utility and lib.Utility.SoundEnabled then
+                lib.Utility.PlaySound("Click", nil, true)
+            end
+        end)
+    end
 
     groupbox:AddButton("Set Default Theme", function()
         local selected = lib.Themes.CurrentName or (lib.Options.ThemeManager_ThemeList and lib.Options.ThemeManager_ThemeList.Value) or "Exium"
