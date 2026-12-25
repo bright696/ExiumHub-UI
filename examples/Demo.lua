@@ -469,8 +469,8 @@ AdvancedBox:AddAccordion({
     Exclusive = true,
     Items = {
         { Title = "How do I use Quick Config Switcher?", Icon = "layers", DefaultOpen = true, Content = "Click the <b>Layers</b> icon next to the Search bar at the top right to instantly switch or quick-save SaveManager profiles without opening Settings." },
-        { Title = "How does Streamer / Privacy Mode work?", Icon = "eye-off", Content = "Enable <b>Streamer / Privacy Mode</b> in Settings to mask your site username, @handle, avatar and IDs across the entire UI." },
-        { Title = "How do I pin controls to Quick Dock?", Icon = "star", Content = "Right-click any Toggle, Slider, or Button and choose <b>Pin to Favorites</b> — it appears immediately in both the Favorites tab and the bottom Mini Quick Dock." },
+        { Title = "How does Streamer / Privacy Mode work?", Icon = "eye-off", Content = "Enable <b>Streamer / Privacy Mode</b> in Settings to replace your username with a random <b>ExiumHub_...</b> alias across both the UI and Roblox (Character, Leaderboard, Chat & HUDs)." },
+        { Title = "How do I add controls to Quick Dock?", Icon = "pin", Content = "Right-click any Toggle, Slider, or Button and select <b>Add to Quick Dock</b>. Favorites and Quick Dock work independently!" },
     },
 })
 

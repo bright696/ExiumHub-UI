@@ -912,9 +912,10 @@ function Containers.CreateWindow(library, opts)
     local function syncSidebarStreamer()
         if not sidebarDisplayLabel or not sidebarDisplayLabel.Parent then return end
         local isStream = (library.StreamerMode == true)
-        sidebarDisplayLabel.Text = isStream and "Streamer" or tostring(realSiteUser or "User")
+        local alias = tostring(library.StreamerAlias or "ExiumHub_User")
+        sidebarDisplayLabel.Text = isStream and alias or tostring(realSiteUser or "User")
         if sidebarUsernameLabel then
-            sidebarUsernameLabel.Text = isStream and "@hidden" or tostring(realRobloxHandle or "@guest")
+            sidebarUsernameLabel.Text = isStream and ("@" .. alias) or tostring(realRobloxHandle or "@guest")
         end
         if sidebarAvatarImg then
             sidebarAvatarImg.Image = isStream and "" or tostring(realAvatarUrl or "")
@@ -1862,9 +1863,6 @@ function Containers.CreateWindow(library, opts)
                 end
             end
             rebuildFavoritesBox()
-            if library._quickDock then
-                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
-            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Unpinned <b>" .. tostring(spec.Title) .. "</b>",
@@ -1876,9 +1874,6 @@ function Containers.CreateWindow(library, opts)
             favoritesMap[spec.Id] = spec
             table.insert(favoritesOrder, spec.Id)
             rebuildFavoritesBox()
-            if library._quickDock then
-                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
-            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Pinned <b>" .. tostring(spec.Title) .. "</b> to Favorites!",

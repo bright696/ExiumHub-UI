@@ -148,6 +148,20 @@ local function bindFavoritePin(ctx, triggerGui, favSpec)
                     ctx.Window:ToggleFavorite(favSpec)
                 end,
             })
+
+            if lib._quickDock then
+                local inDock = lib._quickDock:HasItem(favSpec.Id)
+                table.insert(items, {
+                    Text = inDock
+                        and (isTR and "Quick Dock'tan Kaldir" or "Remove from Quick Dock")
+                        or (isTR and "Quick Dock'a Ekle" or "Add to Quick Dock"),
+                    Icon = "pin",
+                    Color = inDock and "Warning" or "Accent",
+                    Callback = function()
+                        lib._quickDock:ToggleItem(favSpec)
+                    end,
+                })
+            end
         end
 
         local hasReset = (favSpec.Default ~= nil) and favSpec.Source and type(favSpec.Source.SetValue) == "function"
@@ -2495,10 +2509,11 @@ function Elements.Attach(target, containerFrame, ctx)
         local function applyPlayerPrivacy()
             if not card or not card.Parent then return end
             local masked = (lib.StreamerMode == true)
+            local alias = tostring(lib.StreamerAlias or "ExiumHub_User")
             avatar.Image = masked and "" or realImg
             if pMaskIc then pMaskIc.Visible = masked end
-            nameLbl.Text = masked and "Hidden Player" or realDisp
-            subLbl.Text = masked and "@hidden  •  ID ••••••••" or realSub
+            nameLbl.Text = masked and alias or realDisp
+            subLbl.Text = masked and ("@" .. alias .. "  •  ID ••••••••") or realSub
         end
         applyPlayerPrivacy()
         if lib.OnStreamerModeChanged then
@@ -3133,10 +3148,11 @@ function Elements.Attach(target, containerFrame, ctx)
         local function applyAccPrivacy()
             if not card or not card.Parent then return end
             local masked = (lib.StreamerMode == true)
+            local alias = tostring(lib.StreamerAlias or "ExiumHub_User")
             avatar.Image = masked and "" or realAccImg
             if accMaskIc then accMaskIc.Visible = masked end
-            siteUserLbl.Text = masked and "Streamer" or realAccSiteUser
-            subUserLbl.Text = masked and "Privacy Mode  •  @hidden" or realAccHandle
+            siteUserLbl.Text = masked and alias or realAccSiteUser
+            subUserLbl.Text = masked and ("Site Account  •  @" .. alias) or realAccHandle
         end
         applyAccPrivacy()
         if lib.OnStreamerModeChanged then
@@ -3466,12 +3482,13 @@ function Elements.Attach(target, containerFrame, ctx)
             cornerLines[i] = ln
         end
 
-        -- Name Tag
+        -- Name Tag (Streamer Mode aware!)
+        local realVpName = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character"
         local nameLbl = Utility.Create("TextLabel", {
             Size = UDim2.fromOffset(180, 15),
             AnchorPoint = Vector2.new(0.5, 1),
             BackgroundTransparency = 1,
-            Text = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character",
+            Text = (lib.StreamerMode == true) and tostring(lib.StreamerAlias or "ExiumHub_User") or realVpName,
             TextColor3 = state.NameColor,
             TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
             TextStrokeTransparency = 0.25,
@@ -3481,6 +3498,13 @@ function Elements.Attach(target, containerFrame, ctx)
             ZIndex = 16,
             Parent = overlayLayer,
         })
+        if lib.OnStreamerModeChanged then
+            lib._connMgr:Add(lib.OnStreamerModeChanged:Connect(function(on, alias)
+                if nameLbl and nameLbl.Parent then
+                    nameLbl.Text = on and tostring(alias or lib.StreamerAlias or "ExiumHub_User") or realVpName
+                end
+            end))
+        end
 
         -- Bottom Info Tag (Distance + optional Tool)
         local distLbl = Utility.Create("TextLabel", {

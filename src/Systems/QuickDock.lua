@@ -255,15 +255,47 @@ function QuickDock:RemoveItem(id)
     self:Rebuild()
 end
 
-function QuickDock:SyncFavorites(orderList, favMap)
-    self._favOrder = type(orderList) == "table" and table.clone(orderList) or {}
-    self._favMap = {}
-    if type(favMap) == "table" then
-        for k, v in pairs(favMap) do
-            self._favMap[k] = v
+function QuickDock:HasItem(id)
+    return id ~= nil and self._customMap[id] ~= nil
+end
+
+function QuickDock:ToggleItem(spec)
+    if type(spec) ~= "table" then return false end
+    local id = tostring(spec.Id or spec.Title or "")
+    if id == "" then return false end
+    local isTR = (Locale.Current == "TR")
+    if self._customMap[id] then
+        self:RemoveItem(id)
+        if self._lib and self._lib.Notify then
+            self._lib:Notify({
+                Title = "Quick Dock",
+                Description = (isTR and "Quick Dock'tan kaldirildi: <b>" or "Removed from Quick Dock: <b>") .. tostring(spec.Title or id) .. "</b>",
+                Type = "Info",
+                Icon = "pin",
+                Time = 2.5,
+            })
         end
+        return false
+    else
+        self:AddItem(spec)
+        if not self._visible then
+            self:SetVisible(true)
+        end
+        if self._lib and self._lib.Notify then
+            self._lib:Notify({
+                Title = "Quick Dock",
+                Description = (isTR and "Quick Dock'a eklendi: <b>" or "Added to Quick Dock: <b>") .. tostring(spec.Title or id) .. "</b>",
+                Type = "Success",
+                Icon = "pin",
+                Time = 2.5,
+            })
+        end
+        return true
     end
-    self:Rebuild()
+end
+
+function QuickDock:SyncFavorites()
+    -- Quick Dock is managed independently via Right-Click -> "Add to Quick Dock" or Library:AddDockItem()
 end
 
 function QuickDock:Rebuild()
@@ -278,21 +310,12 @@ function QuickDock:Rebuild()
         end
     end
 
-    -- Combine pinned Favorites + custom Dock Items (deduplicated by Id)
+    -- Render only items explicitly added to Quick Dock (via Right-Click -> Add to Quick Dock or AddDockItem)
     local combined = {}
-    local seen = {}
-    for _, id in ipairs(self._favOrder) do
-        local sp = self._favMap[id]
-        if sp and not seen[id] then
-            seen[id] = true
-            table.insert(combined, { Spec = sp, IsFav = true })
-        end
-    end
     for _, id in ipairs(self._customOrder) do
         local sp = self._customMap[id]
-        if sp and not seen[id] then
-            seen[id] = true
-            table.insert(combined, { Spec = sp, IsFav = false })
+        if sp then
+            table.insert(combined, { Spec = sp })
         end
     end
 
@@ -301,7 +324,7 @@ function QuickDock:Rebuild()
             Size = UDim2.new(0, 0, 0, 26),
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundTransparency = 1,
-            Text = (Locale.Current == "TR") and "Favori eklemek icin kontrollere sag tikla" or "Right-click any control to pin to Quick Dock",
+            Text = (Locale.Current == "TR") and "Eklemek icin kontrollere sag tikla -> Quick Dock'a Ekle" or "Right-click any control -> Add to Quick Dock",
             Font = Themes.Font,
             TextSize = 11,
             ZIndex = 118,
@@ -387,6 +410,19 @@ function QuickDock:Rebuild()
             chip.MouseButton1Click:Connect(function()
                 Utility.PlaySound("Toggle")
                 src:SetValue(not src.Value)
+            end)
+            chip.MouseButton2Click:Connect(function()
+                if self._lib and self._lib._popovers then
+                    self._lib._popovers:OpenContextMenu(spec, chip, {
+                        { Header = tostring(spec.Title or "Quick Dock") },
+                        {
+                            Text = (Locale.Current == "TR") and "Quick Dock'tan Kaldir" or "Remove from Quick Dock",
+                            Icon = "x",
+                            Color = "Danger",
+                            Callback = function() self:ToggleItem(spec) end,
+                        },
+                    })
+                end
             end)
 
         elseif kind == "Slider" and spec.Source then
@@ -483,6 +519,19 @@ function QuickDock:Rebuild()
                 end)
                 if type(spec.Callback) == "function" then
                     task.spawn(spec.Callback)
+                end
+            end)
+            chip.MouseButton2Click:Connect(function()
+                if self._lib and self._lib._popovers then
+                    self._lib._popovers:OpenContextMenu(spec, chip, {
+                        { Header = tostring(spec.Title or "Quick Dock") },
+                        {
+                            Text = (Locale.Current == "TR") and "Quick Dock'tan Kaldir" or "Remove from Quick Dock",
+                            Icon = "x",
+                            Color = "Danger",
+                            Callback = function() self:ToggleItem(spec) end,
+                        },
+                    })
                 end
             end)
         end

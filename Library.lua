@@ -6963,15 +6963,47 @@ function QuickDock:RemoveItem(id)
     self:Rebuild()
 end
 
-function QuickDock:SyncFavorites(orderList, favMap)
-    self._favOrder = type(orderList) == "table" and table.clone(orderList) or {}
-    self._favMap = {}
-    if type(favMap) == "table" then
-        for k, v in pairs(favMap) do
-            self._favMap[k] = v
+function QuickDock:HasItem(id)
+    return id ~= nil and self._customMap[id] ~= nil
+end
+
+function QuickDock:ToggleItem(spec)
+    if type(spec) ~= "table" then return false end
+    local id = tostring(spec.Id or spec.Title or "")
+    if id == "" then return false end
+    local isTR = (Locale.Current == "TR")
+    if self._customMap[id] then
+        self:RemoveItem(id)
+        if self._lib and self._lib.Notify then
+            self._lib:Notify({
+                Title = "Quick Dock",
+                Description = (isTR and "Quick Dock'tan kaldirildi: <b>" or "Removed from Quick Dock: <b>") .. tostring(spec.Title or id) .. "</b>",
+                Type = "Info",
+                Icon = "pin",
+                Time = 2.5,
+            })
         end
+        return false
+    else
+        self:AddItem(spec)
+        if not self._visible then
+            self:SetVisible(true)
+        end
+        if self._lib and self._lib.Notify then
+            self._lib:Notify({
+                Title = "Quick Dock",
+                Description = (isTR and "Quick Dock'a eklendi: <b>" or "Added to Quick Dock: <b>") .. tostring(spec.Title or id) .. "</b>",
+                Type = "Success",
+                Icon = "pin",
+                Time = 2.5,
+            })
+        end
+        return true
     end
-    self:Rebuild()
+end
+
+function QuickDock:SyncFavorites()
+    -- Quick Dock is managed independently via Right-Click -> "Add to Quick Dock" or Library:AddDockItem()
 end
 
 function QuickDock:Rebuild()
@@ -6986,21 +7018,12 @@ function QuickDock:Rebuild()
         end
     end
 
-    -- Combine pinned Favorites + custom Dock Items (deduplicated by Id)
+    -- Render only items explicitly added to Quick Dock (via Right-Click -> Add to Quick Dock or AddDockItem)
     local combined = {}
-    local seen = {}
-    for _, id in ipairs(self._favOrder) do
-        local sp = self._favMap[id]
-        if sp and not seen[id] then
-            seen[id] = true
-            table.insert(combined, { Spec = sp, IsFav = true })
-        end
-    end
     for _, id in ipairs(self._customOrder) do
         local sp = self._customMap[id]
-        if sp and not seen[id] then
-            seen[id] = true
-            table.insert(combined, { Spec = sp, IsFav = false })
+        if sp then
+            table.insert(combined, { Spec = sp })
         end
     end
 
@@ -7009,7 +7032,7 @@ function QuickDock:Rebuild()
             Size = UDim2.new(0, 0, 0, 26),
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundTransparency = 1,
-            Text = (Locale.Current == "TR") and "Favori eklemek icin kontrollere sag tikla" or "Right-click any control to pin to Quick Dock",
+            Text = (Locale.Current == "TR") and "Eklemek icin kontrollere sag tikla -> Quick Dock'a Ekle" or "Right-click any control -> Add to Quick Dock",
             Font = Themes.Font,
             TextSize = 11,
             ZIndex = 118,
@@ -7095,6 +7118,19 @@ function QuickDock:Rebuild()
             chip.MouseButton1Click:Connect(function()
                 Utility.PlaySound("Toggle")
                 src:SetValue(not src.Value)
+            end)
+            chip.MouseButton2Click:Connect(function()
+                if self._lib and self._lib._popovers then
+                    self._lib._popovers:OpenContextMenu(spec, chip, {
+                        { Header = tostring(spec.Title or "Quick Dock") },
+                        {
+                            Text = (Locale.Current == "TR") and "Quick Dock'tan Kaldir" or "Remove from Quick Dock",
+                            Icon = "x",
+                            Color = "Danger",
+                            Callback = function() self:ToggleItem(spec) end,
+                        },
+                    })
+                end
             end)
 
         elseif kind == "Slider" and spec.Source then
@@ -7191,6 +7227,19 @@ function QuickDock:Rebuild()
                 end)
                 if type(spec.Callback) == "function" then
                     task.spawn(spec.Callback)
+                end
+            end)
+            chip.MouseButton2Click:Connect(function()
+                if self._lib and self._lib._popovers then
+                    self._lib._popovers:OpenContextMenu(spec, chip, {
+                        { Header = tostring(spec.Title or "Quick Dock") },
+                        {
+                            Text = (Locale.Current == "TR") and "Quick Dock'tan Kaldir" or "Remove from Quick Dock",
+                            Icon = "x",
+                            Color = "Danger",
+                            Callback = function() self:ToggleItem(spec) end,
+                        },
+                    })
                 end
             end)
         end
@@ -7356,6 +7405,20 @@ local function bindFavoritePin(ctx, triggerGui, favSpec)
                     ctx.Window:ToggleFavorite(favSpec)
                 end,
             })
+
+            if lib._quickDock then
+                local inDock = lib._quickDock:HasItem(favSpec.Id)
+                table.insert(items, {
+                    Text = inDock
+                        and (isTR and "Quick Dock'tan Kaldir" or "Remove from Quick Dock")
+                        or (isTR and "Quick Dock'a Ekle" or "Add to Quick Dock"),
+                    Icon = "pin",
+                    Color = inDock and "Warning" or "Accent",
+                    Callback = function()
+                        lib._quickDock:ToggleItem(favSpec)
+                    end,
+                })
+            end
         end
 
         local hasReset = (favSpec.Default ~= nil) and favSpec.Source and type(favSpec.Source.SetValue) == "function"
@@ -9703,10 +9766,11 @@ function Elements.Attach(target, containerFrame, ctx)
         local function applyPlayerPrivacy()
             if not card or not card.Parent then return end
             local masked = (lib.StreamerMode == true)
+            local alias = tostring(lib.StreamerAlias or "ExiumHub_User")
             avatar.Image = masked and "" or realImg
             if pMaskIc then pMaskIc.Visible = masked end
-            nameLbl.Text = masked and "Hidden Player" or realDisp
-            subLbl.Text = masked and "@hidden  •  ID ••••••••" or realSub
+            nameLbl.Text = masked and alias or realDisp
+            subLbl.Text = masked and ("@" .. alias .. "  •  ID ••••••••") or realSub
         end
         applyPlayerPrivacy()
         if lib.OnStreamerModeChanged then
@@ -10341,10 +10405,11 @@ function Elements.Attach(target, containerFrame, ctx)
         local function applyAccPrivacy()
             if not card or not card.Parent then return end
             local masked = (lib.StreamerMode == true)
+            local alias = tostring(lib.StreamerAlias or "ExiumHub_User")
             avatar.Image = masked and "" or realAccImg
             if accMaskIc then accMaskIc.Visible = masked end
-            siteUserLbl.Text = masked and "Streamer" or realAccSiteUser
-            subUserLbl.Text = masked and "Privacy Mode  •  @hidden" or realAccHandle
+            siteUserLbl.Text = masked and alias or realAccSiteUser
+            subUserLbl.Text = masked and ("Site Account  •  @" .. alias) or realAccHandle
         end
         applyAccPrivacy()
         if lib.OnStreamerModeChanged then
@@ -10674,12 +10739,13 @@ function Elements.Attach(target, containerFrame, ctx)
             cornerLines[i] = ln
         end
 
-        -- Name Tag
+        -- Name Tag (Streamer Mode aware!)
+        local realVpName = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character"
         local nameLbl = Utility.Create("TextLabel", {
             Size = UDim2.fromOffset(180, 15),
             AnchorPoint = Vector2.new(0.5, 1),
             BackgroundTransparency = 1,
-            Text = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character",
+            Text = (lib.StreamerMode == true) and tostring(lib.StreamerAlias or "ExiumHub_User") or realVpName,
             TextColor3 = state.NameColor,
             TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
             TextStrokeTransparency = 0.25,
@@ -10689,6 +10755,13 @@ function Elements.Attach(target, containerFrame, ctx)
             ZIndex = 16,
             Parent = overlayLayer,
         })
+        if lib.OnStreamerModeChanged then
+            lib._connMgr:Add(lib.OnStreamerModeChanged:Connect(function(on, alias)
+                if nameLbl and nameLbl.Parent then
+                    nameLbl.Text = on and tostring(alias or lib.StreamerAlias or "ExiumHub_User") or realVpName
+                end
+            end))
+        end
 
         -- Bottom Info Tag (Distance + optional Tool)
         local distLbl = Utility.Create("TextLabel", {
@@ -13909,9 +13982,10 @@ function Containers.CreateWindow(library, opts)
     local function syncSidebarStreamer()
         if not sidebarDisplayLabel or not sidebarDisplayLabel.Parent then return end
         local isStream = (library.StreamerMode == true)
-        sidebarDisplayLabel.Text = isStream and "Streamer" or tostring(realSiteUser or "User")
+        local alias = tostring(library.StreamerAlias or "ExiumHub_User")
+        sidebarDisplayLabel.Text = isStream and alias or tostring(realSiteUser or "User")
         if sidebarUsernameLabel then
-            sidebarUsernameLabel.Text = isStream and "@hidden" or tostring(realRobloxHandle or "@guest")
+            sidebarUsernameLabel.Text = isStream and ("@" .. alias) or tostring(realRobloxHandle or "@guest")
         end
         if sidebarAvatarImg then
             sidebarAvatarImg.Image = isStream and "" or tostring(realAvatarUrl or "")
@@ -14859,9 +14933,6 @@ function Containers.CreateWindow(library, opts)
                 end
             end
             rebuildFavoritesBox()
-            if library._quickDock then
-                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
-            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Unpinned <b>" .. tostring(spec.Title) .. "</b>",
@@ -14873,9 +14944,6 @@ function Containers.CreateWindow(library, opts)
             favoritesMap[spec.Id] = spec
             table.insert(favoritesOrder, spec.Id)
             rebuildFavoritesBox()
-            if library._quickDock then
-                library._quickDock:SyncFavorites(favoritesOrder, favoritesMap)
-            end
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Pinned <b>" .. tostring(spec.Title) .. "</b> to Favorites!",
@@ -15625,6 +15693,17 @@ local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
+-- Random Streamer Alias generator (e.g. ExiumHub_7x9k2m4p8q)
+local ALIAS_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
+local function generateStreamerAlias()
+    local buf = {}
+    for i = 1, 10 do
+        local idx = math.random(1, #ALIAS_CHARS)
+        buf[i] = string.sub(ALIAS_CHARS, idx, idx)
+    end
+    return "ExiumHub_" .. table.concat(buf)
+end
+
 -- Restore persisted audio, privacy & density settings on startup
 local savedStreamer = false
 local savedDensity = "Comfortable"
@@ -15641,7 +15720,7 @@ do
 end
 
 local Library = {
-    Version = "5.0.0",
+    Version = "5.0.1",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
@@ -15649,6 +15728,7 @@ local Library = {
     ToggleKeybind = nil,
     ShowCustomCursor = false,
     StreamerMode = savedStreamer,
+    StreamerAlias = generateStreamerAlias(),
     Density = savedDensity,
     OnStreamerModeChanged = Utility.Signal.new(),
     OnDensityChanged = Utility.Signal.new(),
@@ -15877,6 +15957,20 @@ function Library:RemoveDockItem(id)
     end
 end
 
+function Library:ToggleDockItem(spec)
+    if self._quickDock then
+        return self._quickDock:ToggleItem(spec)
+    end
+    return false
+end
+
+function Library:HasDockItem(id)
+    if self._quickDock then
+        return self._quickDock:HasItem(id)
+    end
+    return false
+end
+
 function Library:OpenCommandPalette()
     if self._overlays then
         self._overlays:OpenCommandPalette()
@@ -16080,11 +16174,196 @@ function Library:SetSoundVolume(vol)
     UIState.Set("SoundVolume", Utility.SoundVolume)
 end
 
+-- ============================================================================
+-- IN-GAME ROBLOX NAME MASKING FOR STREAMER / PRIVACY MODE
+-- ============================================================================
+local streamerOrigName = nil
+local streamerOrigDisplay = nil
+local streamerMaskedTexts = {}
+local streamerMaskedHumanoids = {}
+local streamerConns = {}
+local streamerRewriting = false
+
+local function escapeLuaPattern(s)
+    return (tostring(s or ""):gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
+end
+
+local function clearStreamerConns()
+    for _, c in ipairs(streamerConns) do
+        pcall(function() if c and c.Connected then c:Disconnect() end end)
+    end
+    table.clear(streamerConns)
+end
+
+local function applyRobloxStreamerMask(enable)
+    local lp = Services.Players.LocalPlayer
+    if not lp then return end
+
+    if not streamerOrigName then streamerOrigName = lp.Name end
+    if not streamerOrigDisplay then streamerOrigDisplay = lp.DisplayName end
+
+    if not enable then
+        clearStreamerConns()
+        streamerRewriting = true
+        pcall(function() lp.DisplayName = streamerOrigDisplay end)
+        pcall(function() lp.Name = streamerOrigName end)
+        for hum, origDisp in pairs(streamerMaskedHumanoids) do
+            pcall(function()
+                if hum and hum.Parent then hum.DisplayName = origDisp end
+            end)
+        end
+        table.clear(streamerMaskedHumanoids)
+        for obj, origTxt in pairs(streamerMaskedTexts) do
+            pcall(function()
+                if obj and obj.Parent then obj.Text = origTxt end
+            end)
+        end
+        table.clear(streamerMaskedTexts)
+        streamerRewriting = false
+        return
+    end
+
+    clearStreamerConns()
+    local alias = tostring(Library.StreamerAlias or generateStreamerAlias())
+    local patName = escapeLuaPattern(streamerOrigName)
+    local patDisp = escapeLuaPattern(streamerOrigDisplay)
+
+    local function scrubText(str)
+        if type(str) ~= "string" or str == "" then return str, false end
+        local out = str
+        local changed = false
+        if patDisp ~= "" and string.find(out, streamerOrigDisplay, 1, true) then
+            out = string.gsub(out, patDisp, alias)
+            changed = true
+        end
+        if patName ~= "" and string.find(out, streamerOrigName, 1, true) then
+            out = string.gsub(out, patName, alias)
+            changed = true
+        end
+        return out, changed
+    end
+
+    local function maskTextObj(obj)
+        if not obj or not obj.Parent then return end
+        if screenGui and obj:IsDescendantOf(screenGui) then return end
+        if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
+        local ok, txt = pcall(function() return obj.Text end)
+        if not ok or type(txt) ~= "string" then return end
+        local newTxt, changed = scrubText(txt)
+        if changed then
+            if streamerMaskedTexts[obj] == nil then
+                streamerMaskedTexts[obj] = txt
+                local c = obj:GetPropertyChangedSignal("Text"):Connect(function()
+                    if streamerRewriting or not Library.StreamerMode then return end
+                    local curOk, curTxt = pcall(function() return obj.Text end)
+                    if curOk and type(curTxt) == "string" then
+                        local rep, ch = scrubText(curTxt)
+                        if ch then
+                            streamerRewriting = true
+                            pcall(function() obj.Text = rep end)
+                            streamerRewriting = false
+                        end
+                    end
+                end)
+                table.insert(streamerConns, c)
+            end
+            streamerRewriting = true
+            pcall(function() obj.Text = newTxt end)
+            streamerRewriting = false
+        end
+    end
+
+    local function maskCharacter(char)
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if streamerMaskedHumanoids[hum] == nil then
+                streamerMaskedHumanoids[hum] = hum.DisplayName
+            end
+            pcall(function() hum.DisplayName = alias end)
+        end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("TextLabel") or d:IsA("TextButton") then
+                maskTextObj(d)
+            end
+        end
+    end
+
+    -- Mask client-side LocalPlayer properties & active Character Humanoid
+    pcall(function() lp.DisplayName = alias end)
+    pcall(function() lp.Name = alias end)
+    if lp.Character then maskCharacter(lp.Character) end
+    table.insert(streamerConns, lp.CharacterAdded:Connect(function(ch)
+        task.defer(function()
+            if Library.StreamerMode then maskCharacter(ch) end
+        end)
+    end))
+
+    -- Scan & watch CoreGui (Leaderboard, Chat, Topbar) + PlayerGui + Workspace BillboardGuis
+    local roots = {}
+    pcall(function() table.insert(roots, Services.CoreGui) end)
+    pcall(function()
+        local pg = lp:FindFirstChildOfClass("PlayerGui")
+        if pg then table.insert(roots, pg) end
+    end)
+
+    for _, root in ipairs(roots) do
+        pcall(function()
+            for _, d in ipairs(root:GetDescendants()) do
+                if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                    maskTextObj(d)
+                end
+            end
+            table.insert(streamerConns, root.DescendantAdded:Connect(function(d)
+                if not Library.StreamerMode then return end
+                if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                    task.defer(function()
+                        if Library.StreamerMode then maskTextObj(d) end
+                    end)
+                end
+            end))
+        end)
+    end
+
+    -- Also mask overhead BillboardGui name labels in Workspace
+    pcall(function()
+        for _, d in ipairs(Services.Workspace:GetDescendants()) do
+            if d:IsA("BillboardGui") then
+                for _, sub in ipairs(d:GetDescendants()) do
+                    if sub:IsA("TextLabel") or sub:IsA("TextButton") then
+                        maskTextObj(sub)
+                    end
+                end
+            end
+        end
+        table.insert(streamerConns, Services.Workspace.DescendantAdded:Connect(function(d)
+            if not Library.StreamerMode then return end
+            if d:IsA("TextLabel") and d:FindFirstAncestorOfClass("BillboardGui") then
+                task.defer(function()
+                    if Library.StreamerMode then maskTextObj(d) end
+                end)
+            end
+        end))
+    end)
+end
+
+if savedStreamer then
+    task.defer(function()
+        if not Library.Unloaded and Library.StreamerMode then
+            applyRobloxStreamerMask(true)
+        end
+    end)
+end
+
 function Library:SetStreamerMode(enabled)
     local on = (enabled == true)
+    if on and not self.StreamerMode then
+        self.StreamerAlias = generateStreamerAlias()
+    end
     self.StreamerMode = on
     UIState.Set("StreamerMode", on)
-    self.OnStreamerModeChanged:Fire(on)
+    applyRobloxStreamerMask(on)
+    self.OnStreamerModeChanged:Fire(on, self.StreamerAlias)
 end
 
 function Library:SetDensity(mode)
@@ -16107,6 +16386,7 @@ end
 function Library:Unload()
     if self.Unloaded then return end
     self.Unloaded = true
+    pcall(applyRobloxStreamerMask, false)
     if self._popovers then self._popovers:Close() end
     for _, fn in ipairs(self._unloadCallbacks) do
         pcall(fn)
