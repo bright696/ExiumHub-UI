@@ -1,5 +1,5 @@
 -- ============================================================================
--- ExiumHub UI Library v4.0.0 | Complete All-Features Interactive Demo
+-- ExiumHub UI Library v5.0.0 | Complete All-Features Interactive Demo
 -- Run directly via:
 -- loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua"))()
 -- ============================================================================
@@ -43,12 +43,12 @@ local Options = Library.Options
 -- ============================================================================
 Library:ShowSplash({
     Title = "ExiumHub",
-    Subtitle = "UI Library v4.0 • Full Feature Demo",
+    Subtitle = "UI Library v5.0 • Full Feature Demo",
     Duration = 1.4,
     Steps = {
-        "Initializing ExiumHub v4.1 Core...",
-        "Restoring Layout, Themes & Retro Audio...",
-        "Preparing Spotlight Tour, Keybinds HUD & Mini Widget...",
+        "Initializing ExiumHub v5.0 Core...",
+        "Restoring Layout, Density & Privacy Mode...",
+        "Preparing XYPad, Timer, Gradient Picker & Quick Dock...",
         "Ready to launch!",
     },
 })
@@ -107,7 +107,7 @@ local wFpsBar = miniWidget:AddBar("FPS Stability", 1, "Accent")
 -- ============================================================================
 local Window = Library:CreateWindow({
     Title = "ExiumHub",
-    Footer = "v4.0.0 • Complete Feature Demo",
+    Footer = "v5.0.0 • Complete Feature Demo",
     Icon = "terminal",
     Size = UDim2.fromOffset(770, 530),
     Center = true,
@@ -119,13 +119,13 @@ local Window = Library:CreateWindow({
     AccountPromo = true, -- Auto-shows redesigned ExiumHub Free Rewards popup for guest users
 })
 
--- Sidebar Sections & Tabs
+-- Sidebar Sections & Tabs (with Live Tab Badges!)
 Window:AddTabSection("OVERVIEW")
 local DashboardTab = Window:AddTab("Dashboard", "home")
 
 Window:AddTabSection("SHOWCASE")
-local ComponentsTab = Window:AddTab("Components", "sliders")
-local PreviewTab = Window:AddTab("3D Preview & World", "eye")
+local ComponentsTab = Window:AddTab("Components", "sliders", { Badge = "NEW", BadgeColor = "Success" })
+local PreviewTab = Window:AddTab("3D Preview & World", "eye", { Badge = "3D", BadgeColor = "Accent" })
 
 Window:AddTabSection("SYSTEM")
 local SettingsTab = Window:AddTab("Settings", "settings")
@@ -305,6 +305,15 @@ BasicBox:AddCheckbox("CheckboxVariant", {
 BasicBox:AddToggle("RiskyFeature", {
     Text = "Experimental / Risky Toggle",
     Risky = true,
+    Badge = "BETA",
+    Default = false,
+})
+
+BasicBox:AddToggle("LockedCloudSync", {
+    Text = "Cloud Auto-Sync",
+    Badge = "PRO",
+    Locked = true,
+    LockReason = "Sign up free on exium-hub.vercel.app to unlock Cloud Auto-Sync!",
     Default = false,
 })
 
@@ -429,6 +438,57 @@ SelectBox:AddCodeBlock({
 })
 
 SelectBox:AddPlayerCard(LocalPlayer)
+
+-- New v5.0 Interactive Controls Showcase
+local AdvancedBox = ComponentsTab:AddLeftGroupbox("XY Pad, Timer & Accordion", "sparkles")
+
+AdvancedBox:AddXYPad("DemoXYPad", {
+    Text = "2D Offset / Camera XY Pad",
+    MinX = -100,
+    MaxX = 100,
+    MinY = -100,
+    MaxY = 100,
+    Default = { X = 15, Y = -20 },
+    Rounding = 0,
+    Height = 128,
+})
+
+AdvancedBox:AddTimer("DemoCountdown", {
+    Text = "Event Countdown Timer",
+    Mode = "Countdown",
+    Duration = 45,
+    AutoStart = false,
+    OnFinish = function()
+        Library:Notify({ Title = "Timer Finished!", Description = "Your countdown timer reached 00:00.0!", Type = "Success", Time = 4 })
+    end,
+})
+
+AdvancedBox:AddDivider("FAQ & Shortcuts Accordion")
+
+AdvancedBox:AddAccordion({
+    Exclusive = true,
+    Items = {
+        { Title = "How do I use Quick Config Switcher?", Icon = "layers", DefaultOpen = true, Content = "Click the <b>Layers</b> icon next to the Search bar at the top right to instantly switch or quick-save SaveManager profiles without opening Settings." },
+        { Title = "How does Streamer / Privacy Mode work?", Icon = "eye-off", Content = "Enable <b>Streamer / Privacy Mode</b> in Settings to mask your site username, @handle, avatar and IDs across the entire UI." },
+        { Title = "How do I pin controls to Quick Dock?", Icon = "star", Content = "Right-click any Toggle, Slider, or Button and choose <b>Pin to Favorites</b> — it appears immediately in both the Favorites tab and the bottom Mini Quick Dock." },
+    },
+})
+
+local GradBox = ComponentsTab:AddRightGroupbox("Gradient Picker & Badges", "palette")
+GradBox:AddGradientPicker("DemoGradient", {
+    Text = "Custom Accent Gradient",
+    Default = {
+        ColorA = Color3.fromRGB(99, 102, 241),
+        ColorB = Color3.fromRGB(56, 189, 248),
+        Angle = 45,
+    },
+})
+GradBox:AddButton({
+    Text = "Unlock Pro Action",
+    Badge = "NEW",
+    Locked = true,
+    LockReason = "Create a free ExiumHub account to claim this bonus perk!",
+})
 
 -- ============================================================================
 -- TAB 3: 3D CHARACTER PREVIEW (STICKY RIGHT PANEL!) & VISUAL / WORLD SETTINGS
@@ -855,8 +915,8 @@ Library:AddDockItem({
 })
 
 Library:Notify({
-    Title = "ExiumHub UI v4.2 Demo",
-    Description = "Loaded! Check the bottom <b>Mini Quick Dock</b> (stays visible even when menu is closed — right-click any control to pin more items to it!).",
+    Title = "ExiumHub UI v5.0 Demo",
+    Description = "Loaded! Try <b>XY Pad, Timer, Accordion, Gradient Picker & Locked Badges</b> in Components, <b>Quick Config Switcher</b> in top bar, and <b>Streamer Mode + Compact Density</b> in Settings!",
     Type = "Success",
     Time = 5,
 })

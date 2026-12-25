@@ -417,6 +417,31 @@ function ThemeManager:CreateThemeManager(groupbox)
         end
     end)
 
+    local savedDensity = uiState and uiState.Get("Density", "Comfortable") or (lib.Density or "Comfortable")
+    local densitySeg = groupbox:AddSegmented("ThemeManager_Density", {
+        Text = "UI Density",
+        Values = { "Comfortable", "Compact" },
+        Default = tostring(savedDensity),
+        Tooltip = "Compact tightens card & element spacing to fit more controls on screen",
+    })
+    densitySeg:OnChanged(function(mode)
+        if lib.SetDensity then
+            lib:SetDensity(mode)
+        end
+    end)
+
+    local savedStreamer = uiState and (uiState.Get("StreamerMode", false) == true) or (lib.StreamerMode == true)
+    local streamerToggle = groupbox:AddToggle("ThemeManager_StreamerMode", {
+        Text = "Streamer / Privacy Mode",
+        Default = savedStreamer,
+        Tooltip = "Masks usernames, @handles, avatars and IDs across the UI for recording or streaming",
+    })
+    streamerToggle:OnChanged(function(on)
+        if lib.SetStreamerMode then
+            lib:SetStreamerMode(on)
+        end
+    end)
+
     local glassToggle = groupbox:AddToggle("ThemeManager_GlassMode", {
         Text = "Liquid Glass Optics",
         Default = cur.Glass == true,

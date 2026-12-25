@@ -156,10 +156,46 @@ SaveManager.Parser = {
             end
         end,
     },
+    XYPad = {
+        Save = function(idx, obj)
+            return { type = "XYPad", idx = idx, value = obj.Value }
+        end,
+        Load = function(idx, data, lib)
+            if lib.Options[idx] and type(data.value) == "table" then
+                lib.Options[idx]:SetValue(data.value)
+            end
+        end,
+    },
+    GradientPicker = {
+        Save = function(idx, obj)
+            local v = obj.Value or {}
+            return {
+                type = "GradientPicker",
+                idx = idx,
+                colorA = typeof(v.ColorA) == "Color3" and colorToHex(v.ColorA) or "#6366F1",
+                colorB = typeof(v.ColorB) == "Color3" and colorToHex(v.ColorB) or "#3B82F6",
+                angle = tonumber(v.Angle) or 45,
+            }
+        end,
+        Load = function(idx, data, lib)
+            if lib.Options[idx] then
+                local cA = hexToColor(data.colorA)
+                local cB = hexToColor(data.colorB)
+                lib.Options[idx]:SetValue({
+                    ColorA = cA,
+                    ColorB = cB,
+                    Angle = tonumber(data.angle) or 45,
+                })
+            end
+        end,
+    },
 }
 
 function SaveManager:SetLibrary(lib)
     self.Library = lib
+    if lib then
+        lib._saveManager = self
+    end
 end
 
 function SaveManager:SetFolder(folder)
@@ -207,6 +243,8 @@ function SaveManager:IgnoreThemeSettings()
         "ThemeManager_BgOpacity",
         "ThemeManager_AnimStyle",
         "ThemeManager_PerfMode",
+        "ThemeManager_Density",
+        "ThemeManager_StreamerMode",
         "ThemeManager_SoundVolume",
         "SaveManager_ConfigName",
         "SaveManager_ConfigList",

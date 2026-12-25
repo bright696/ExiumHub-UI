@@ -21,7 +21,9 @@ local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
--- Restore persisted audio settings on startup
+-- Restore persisted audio, privacy & density settings on startup
+local savedStreamer = false
+local savedDensity = "Comfortable"
 do
     local savedSnd = UIState.Get("SoundEnabled", nil)
     if type(savedSnd) == "boolean" then Utility.SoundEnabled = savedSnd end
@@ -29,16 +31,23 @@ do
     if type(savedProf) == "string" then Utility.SetSoundProfile(savedProf) end
     local savedVol = UIState.Get("SoundVolume", nil)
     if type(savedVol) == "number" then Utility.SetSoundVolume(savedVol) end
+    if UIState.Get("StreamerMode", false) == true then savedStreamer = true end
+    local d = UIState.Get("Density", "Comfortable")
+    if d == "Compact" or d == "Comfortable" then savedDensity = d end
 end
 
 local Library = {
-    Version = "4.0.0",
+    Version = "5.0.0",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
     Unloaded = false,
     ToggleKeybind = nil,
     ShowCustomCursor = false,
+    StreamerMode = savedStreamer,
+    Density = savedDensity,
+    OnStreamerModeChanged = Utility.Signal.new(),
+    OnDensityChanged = Utility.Signal.new(),
     Themes = Themes,
     Icons = Icons,
     Locale = Locale,
@@ -465,6 +474,20 @@ end
 function Library:SetSoundVolume(vol)
     Utility.SetSoundVolume(vol)
     UIState.Set("SoundVolume", Utility.SoundVolume)
+end
+
+function Library:SetStreamerMode(enabled)
+    local on = (enabled == true)
+    self.StreamerMode = on
+    UIState.Set("StreamerMode", on)
+    self.OnStreamerModeChanged:Fire(on)
+end
+
+function Library:SetDensity(mode)
+    local m = (tostring(mode) == "Compact") and "Compact" or "Comfortable"
+    self.Density = m
+    UIState.Set("Density", m)
+    self.OnDensityChanged:Fire(m)
 end
 
 function Library:RegisterIcon(name, assetId)

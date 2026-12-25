@@ -135,8 +135,24 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         ZIndex = 7,
         Parent = card,
     })
-    Utility.Padding(content, 8, 11, 11, 11)
+    local contentPad = Utility.Padding(content, 8, 11, 11, 11)
     local contentLayout = Utility.ListLayout(content, 6)
+
+    local function applyCardDensity(mode)
+        if not contentPad or not contentPad.Parent then return end
+        local compact = (mode == "Compact")
+        contentPad.PaddingTop = UDim.new(0, compact and 5 or 8)
+        contentPad.PaddingRight = UDim.new(0, compact and 8 or 11)
+        contentPad.PaddingBottom = UDim.new(0, compact and 7 or 11)
+        contentPad.PaddingLeft = UDim.new(0, compact and 8 or 11)
+        contentLayout.Padding = UDim.new(0, compact and 3 or 6)
+    end
+    if ctx.Library and ctx.Library.Density then
+        applyCardDensity(ctx.Library.Density)
+    end
+    if ctx.Library and ctx.Library.OnDensityChanged then
+        ctx.Library._connMgr:Add(ctx.Library.OnDensityChanged:Connect(applyCardDensity))
+    end
 
     local HEADER_HEIGHT = 34
     local collapsed = false
@@ -703,9 +719,9 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(footerLbl, { TextColor3 = "TextMuted" })
 
-    -- Right Header Controls: Search Box + Sidebar Toggle + Notif Bell + Cmd Palette + Minimize + Close
+    -- Right Header Controls: Search Box + Quick Config + Sidebar Toggle + Notif Bell + Cmd Palette + Minimize + Close
     local controlsRight = Utility.Create("Frame", {
-        Size = UDim2.new(0, 385, 1, 0),
+        Size = UDim2.new(0, 420, 1, 0),
         Position = UDim2.new(1, -10, 0, 0),
         AnchorPoint = Vector2.new(1, 0),
         BackgroundTransparency = 1,
@@ -885,12 +901,36 @@ function Containers.CreateWindow(library, opts)
     Utility.Padding(tabList, 10, 8, 10, 8)
     Utility.ListLayout(tabList, 4)
 
-    -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName)
+    -- Bottom User Profile Card in Sidebar (shows Site Username + @RobloxName; auto-masks in Streamer Mode!)
     local sidebarDisplayLabel = nil
     local sidebarUsernameLabel = nil
+    local realSiteUser = nil
+    local realRobloxHandle = nil
+    local realAvatarUrl = nil
+    local sidebarAvatarImg = nil
+    local sidebarPrivacyIcon = nil
+    local function syncSidebarStreamer()
+        if not sidebarDisplayLabel or not sidebarDisplayLabel.Parent then return end
+        local isStream = (library.StreamerMode == true)
+        sidebarDisplayLabel.Text = isStream and "Streamer" or tostring(realSiteUser or "User")
+        if sidebarUsernameLabel then
+            sidebarUsernameLabel.Text = isStream and "@hidden" or tostring(realRobloxHandle or "@guest")
+        end
+        if sidebarAvatarImg then
+            sidebarAvatarImg.Image = isStream and "" or tostring(realAvatarUrl or "")
+        end
+        if sidebarPrivacyIcon then
+            sidebarPrivacyIcon.Visible = isStream
+        end
+    end
+
     if showProfile then
         local lp = Players.LocalPlayer
         local siteUser = opts.SiteUsername or (getgenv and getgenv().ExiumUsername) or (lp and lp.DisplayName) or "User"
+        realSiteUser = tostring(siteUser)
+        realRobloxHandle = lp and ("@" .. lp.Name) or "@guest"
+        realAvatarUrl = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=100&h=100") or ""
+
         local prof = Utility.Create("Frame", {
             Name = "UserProfile",
             Size = UDim2.new(1, -1, 0, profileH),
@@ -914,18 +954,27 @@ function Containers.CreateWindow(library, opts)
             Position = UDim2.new(0, 10, 0.5, 1),
             AnchorPoint = Vector2.new(0, 0.5),
             BackgroundColor3 = Themes.GetColor("SurfaceElevated"),
-            Image = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=100&h=100") or "",
+            Image = realAvatarUrl,
             ZIndex = 6,
             Parent = prof,
         })
         Utility.Corner(av, 15)
         Utility.Stroke(av, Themes.GetColor("Accent"), 1.2, 0.4)
+        sidebarAvatarImg = av
+
+        local privIc = Icons.Create(av, "eye-off", 13, Themes.GetColor("TextMuted"), 7)
+        if privIc then
+            privIc.Position = UDim2.fromScale(0.5, 0.5)
+            privIc.AnchorPoint = Vector2.new(0.5, 0.5)
+            privIc.Visible = false
+            sidebarPrivacyIcon = privIc
+        end
 
         local disp = Utility.Create("TextLabel", {
             Size = UDim2.new(1, -52, 0, 15),
             Position = UDim2.new(0, 46, 0, 12),
             BackgroundTransparency = 1,
-            Text = tostring(siteUser),
+            Text = realSiteUser,
             Font = Themes.FontBold,
             TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -940,7 +989,7 @@ function Containers.CreateWindow(library, opts)
             Size = UDim2.new(1, -52, 0, 13),
             Position = UDim2.new(0, 46, 0, 27),
             BackgroundTransparency = 1,
-            Text = lp and ("@" .. lp.Name) or "@guest",
+            Text = realRobloxHandle,
             Font = Themes.Font,
             TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -950,6 +999,11 @@ function Containers.CreateWindow(library, opts)
         })
         Themes.Register(uname, { TextColor3 = "TextDim" })
         sidebarUsernameLabel = uname
+
+        syncSidebarStreamer()
+        if library.OnStreamerModeChanged then
+            library._connMgr:Add(library.OnStreamerModeChanged:Connect(syncSidebarStreamer))
+        end
     end
 
     -- Right Content Area
@@ -1085,6 +1139,9 @@ function Containers.CreateWindow(library, opts)
         end
         for _, t in ipairs(self._tabs) do
             t.Label.Visible = not sidebarCollapsed
+            if t._badgePill then
+                t._badgePill.Visible = (not sidebarCollapsed) and (t._badgeText ~= nil and t._badgeText ~= "")
+            end
             if t.Icon then
                 Utility.Tween(t.Icon, 0.2, {
                     Position = sidebarCollapsed and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 11, 0.5, 0),
@@ -1228,8 +1285,9 @@ function Containers.CreateWindow(library, opts)
         return lbl
     end
 
-    -- AddTab(name, icon?)
-    function window:AddTab(tabName, iconInput)
+    -- AddTab(name, icon?, cfg?)
+    function window:AddTab(tabName, iconInput, tabCfg)
+        tabCfg = type(tabCfg) == "table" and tabCfg or {}
         local name = tostring(tabName or "Tab")
 
         local tabBtn = Utility.Create("TextButton", {
@@ -1279,6 +1337,26 @@ function Containers.CreateWindow(library, opts)
         })
         Themes.Register(btnLbl, { TextColor3 = "TextMuted" })
 
+        -- Optional Right-Aligned Tab Notification / Status Badge (Tab:SetBadge("NEW", "Success"))
+        local tabBadgePill = Utility.Create("TextLabel", {
+            Name = "TabBadge",
+            Size = UDim2.new(0, 0, 0, 16),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.new(1, -7, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = Themes.GetColor("Accent"),
+            BackgroundTransparency = 0.78,
+            Text = "",
+            TextColor3 = Themes.GetColor("Accent"),
+            Font = Themes.FontBold,
+            TextSize = 8,
+            Visible = false,
+            ZIndex = 8,
+            Parent = tabBtn,
+        })
+        Utility.Corner(tabBadgePill, 5)
+        Utility.Padding(tabBadgePill, 0, 5, 0, 5)
+
         -- Tab Root wrapper (holds scrollable Page + optional Sticky Right Panel!)
         local tabRoot = Utility.Create("Frame", {
             Name = "TabRoot_" .. name,
@@ -1314,8 +1392,8 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = page,
         })
-        Utility.Padding(pageContainer, 12, 14, 16, 14)
-        Utility.ListLayout(pageContainer, 10)
+        local pagePad = Utility.Padding(pageContainer, 12, 14, 16, 14)
+        local pageLayout = Utility.ListLayout(pageContainer, 10)
 
         -- Optional Full-width top container
         local fullSlot = Utility.Create("Frame", {
@@ -1327,7 +1405,7 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = pageContainer,
         })
-        Utility.ListLayout(fullSlot, 10)
+        local fullLayout = Utility.ListLayout(fullSlot, 10)
 
         -- Two-Column Container
         local columns = Utility.Create("Frame", {
@@ -1349,7 +1427,7 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = columns,
         })
-        Utility.ListLayout(leftCol, 10)
+        local leftLayout = Utility.ListLayout(leftCol, 10)
 
         local rightCol = Utility.Create("Frame", {
             Name = "RightColumn",
@@ -1360,7 +1438,25 @@ function Containers.CreateWindow(library, opts)
             ZIndex = 5,
             Parent = columns,
         })
-        Utility.ListLayout(rightCol, 10)
+        local rightLayout = Utility.ListLayout(rightCol, 10)
+
+        local function applyPageDensity(mode)
+            if not pagePad or not pagePad.Parent then return end
+            local compact = (mode == "Compact")
+            pagePad.PaddingTop = UDim.new(0, compact and 8 or 12)
+            pagePad.PaddingRight = UDim.new(0, compact and 10 or 14)
+            pagePad.PaddingBottom = UDim.new(0, compact and 10 or 16)
+            pagePad.PaddingLeft = UDim.new(0, compact and 10 or 14)
+            local gap = UDim.new(0, compact and 6 or 10)
+            pageLayout.Padding = gap
+            fullLayout.Padding = gap
+            leftLayout.Padding = gap
+            rightLayout.Padding = gap
+        end
+        if library.Density then applyPageDensity(library.Density) end
+        if library.OnDensityChanged then
+            library._connMgr:Add(library.OnDensityChanged:Connect(applyPageDensity))
+        end
 
         local tab = {
             Name = name,
@@ -1377,7 +1473,31 @@ function Containers.CreateWindow(library, opts)
             FullSlot = fullSlot,
             StickyRight = nil,
             _stickyWidth = 0,
+            _badgePill = tabBadgePill,
+            _badgeText = nil,
+            _badgeColor = "Accent",
         }
+
+        function tab:SetBadge(badgeText, colorToken)
+            local txt = (badgeText ~= nil) and tostring(badgeText) or ""
+            self._badgeText = txt
+            if colorToken then self._badgeColor = tostring(colorToken) end
+            if txt == "" then
+                tabBadgePill.Visible = false
+                btnLbl.Size = UDim2.new(1, -(textX + 8), 1, 0)
+            else
+                local col = Themes.GetColor(self._badgeColor or "Accent")
+                tabBadgePill.Text = txt
+                tabBadgePill.BackgroundColor3 = col
+                tabBadgePill.TextColor3 = col
+                tabBadgePill.Visible = not sidebarCollapsed
+                btnLbl.Size = UDim2.new(1, -(textX + 46), 1, 0)
+            end
+            return self
+        end
+        if tabCfg.Badge then
+            tab:SetBadge(tabCfg.Badge, tabCfg.BadgeColor or "Accent")
+        end
 
         if library._tooltip then
             library._tooltip:Bind(tabBtn, function()
@@ -1945,8 +2065,9 @@ function Containers.CreateWindow(library, opts)
     function window:SetTitle(s) titleLbl.Text = tostring(s or "") return self end
     function window:SetFooter(s) footerLbl.Text = tostring(s or "") return self end
     function window:SetSiteUsername(s)
-        if sidebarDisplayLabel and s and tostring(s) ~= "" then
-            sidebarDisplayLabel.Text = tostring(s)
+        if s and tostring(s) ~= "" then
+            realSiteUser = tostring(s)
+            syncSidebarStreamer()
         end
         return self
     end
@@ -2325,13 +2446,80 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    -- Wire Chrome Buttons (Real PNG Icons: Rail Toggle, Notif History Bell, Command Palette, Minimize, Close)
-    local railBtn = makeChromeBtn("panel-left", 2, "Accent", function() return Locale.T("SidebarCollapseTip") end, function()
+    -- Wire Chrome Buttons (Quick Config Switcher, Rail Toggle, Notif History Bell, Command Palette, Minimize, Close)
+    local cfgBtn = nil
+    cfgBtn = makeChromeBtn("layers", 2, "Accent", function()
+        return (Locale.Current == "TR") and "Hizli Config Degistirici" or "Quick Profile / Config Switcher"
+    end, function()
+        local isTR = (Locale.Current == "TR")
+        local sm = library._saveManager
+        local items = {
+            { Header = isTR and "HIZLI CONFIG PROFİLLERİ" or "QUICK CONFIG PROFILES" },
+        }
+        if sm and type(sm.RefreshConfigList) == "function" then
+            local list = sm:RefreshConfigList()
+            if #list == 0 then
+                table.insert(items, {
+                    Text = isTR and "Kayitli config yok (Settings'ten kaydet)" or "No saved configs yet",
+                    Icon = "info",
+                    Color = "TextDim",
+                    Callback = function() end,
+                })
+            else
+                for _, cfgName in ipairs(list) do
+                    table.insert(items, {
+                        Text = cfgName,
+                        Icon = "folder",
+                        Color = "Text",
+                        Callback = function()
+                            local ok, err = sm:Load(cfgName)
+                            if ok then
+                                library:Notify({
+                                    Title = isTR and "Profil Yuklendi" or "Profile Loaded",
+                                    Description = (isTR and "Config aktif: <b>" or "Switched config to <b>") .. tostring(cfgName) .. "</b>",
+                                    Type = "Success",
+                                    Time = 2.8,
+                                })
+                            else
+                                library:Notify({ Title = "SaveManager", Description = tostring(err), Type = "Error", Time = 3 })
+                            end
+                        end,
+                    })
+                end
+            end
+            table.insert(items, { Divider = true })
+            table.insert(items, {
+                Text = isTR and "Hizli Kaydet (quick)" or "Quick Save (quick)",
+                Icon = "save",
+                Color = "Accent",
+                Callback = function()
+                    local ok, err = sm:Save("quick")
+                    if ok then
+                        library:Notify({ Title = "Quick Save", Description = "Saved current settings to <b>quick</b> profile!", Type = "Success", Time = 2.8 })
+                    else
+                        library:Notify({ Title = "Quick Save", Description = tostring(err), Type = "Warning", Time = 3 })
+                    end
+                end,
+            })
+        else
+            table.insert(items, {
+                Text = "SaveManager not attached",
+                Icon = "alert-triangle",
+                Color = "Warning",
+                Callback = function() end,
+            })
+        end
+        if library._popovers then
+            library._popovers:OpenContextMenu(cfgBtn, cfgBtn, items)
+        end
+    end)
+
+    local railBtn = makeChromeBtn("panel-left", 3, "Accent", function() return Locale.T("SidebarCollapseTip") end, function()
         window:SetSidebarCollapsed(not sidebarCollapsed)
     end)
 
     local bellBtn = nil
-    bellBtn = makeChromeBtn("bell", 3, "Accent", function() return Locale.T("NotifHistoryTip") end, function()
+    bellBtn = makeChromeBtn("bell", 4, "Accent", function() return Locale.T("NotifHistoryTip") end, function()
         if library._popovers and library._notifications then
             library._popovers:OpenNotificationCenter(bellBtn, bellBtn, library._notifications)
         end
@@ -2355,13 +2543,13 @@ function Containers.CreateWindow(library, opts)
         end)
     end
 
-    makeChromeBtn("command", 4, "Accent", function() return Locale.T("CommandPaletteTip") end, function()
+    makeChromeBtn("command", 5, "Accent", function() return Locale.T("CommandPaletteTip") end, function()
         if library._overlays then library._overlays:OpenCommandPalette() end
     end)
-    makeChromeBtn("minus", 5, "SurfaceHover", function() return Locale.T("MinimizeTip") end, function()
+    makeChromeBtn("minus", 6, "SurfaceHover", function() return Locale.T("MinimizeTip") end, function()
         window:SetMinimized(not window.Minimized)
     end)
-    makeChromeBtn("x", 6, "Danger", function() return Locale.T("CloseTip") end, function()
+    makeChromeBtn("x", 7, "Danger", function() return Locale.T("CloseTip") end, function()
         window:Hide()
     end)
 
