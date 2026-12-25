@@ -46,9 +46,9 @@ Library:ShowSplash({
     Subtitle = "UI Library v4.0 • Full Feature Demo",
     Duration = 1.4,
     Steps = {
-        "Initializing ExiumHub v4.0 Core...",
-        "Restoring Layout, Themes & Sound Profile...",
-        "Preparing Spotlight Tour, Aurora FX & Mini HUD...",
+        "Initializing ExiumHub v4.1 Core...",
+        "Restoring Layout, Themes & Retro Audio...",
+        "Preparing Spotlight Tour, Keybinds HUD & Mini Widget...",
         "Ready to launch!",
     },
 })
@@ -140,7 +140,7 @@ GamesBox:AddGameShowcase({
     FetchStatuses = true,
 })
 local liveBadge = GamesBox:AddBadge({
-    Text = "ExiumHub UI v4.0 • Right-click any control for Context Menu (Pin / Reset / Copy) • Try Guided Tour & Aurora FX!",
+    Text = "ExiumHub UI v4.1 • Right-click any control for Context Menu (Pin / Reset / Copy) • Try the Guided Tour!",
     Type = "Success",
 })
 
@@ -833,8 +833,8 @@ track(RunService.RenderStepped:Connect(function()
 end))
 
 Library:Notify({
-    Title = "ExiumHub UI v4.0 Demo",
-    Description = "Loaded! Click <b>Start Guided Tour</b> on Dashboard, test <b>Visual Card Selector</b> & <b>Right-Click Menu</b> in Components, or enable <b>Aurora FX & Sound Packs</b> in Settings!",
+    Title = "ExiumHub UI v4.1 Demo",
+    Description = "Loaded! Click <b>Start Guided Tour</b> on Dashboard, test <b>Visual Card Selector</b> & <b>Right-Click Menu</b> in Components, or customize Themes & Background in <b>Settings</b>!",
     Type = "Success",
     Time = 5,
 })

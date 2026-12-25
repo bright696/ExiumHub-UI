@@ -411,8 +411,8 @@ function Tour.StartDefault(library, window, opts)
         {
             Title = isTR and "Temalar, Arka Plan & Performans" or "Themes, Backgrounds & Performance",
             Description = isTR
-                and "<b>Settings</b> sekmesinde 21 gorsel tema, ozel arka plan resmi, <b>Aurora/Parcacik</b> efektleri, ses paketleri ve <b>Performans Modu</b> seni bekliyor!"
-                or "Visit <b>Settings</b> for the Visual Theme Gallery, custom background images, <b>Aurora/Particles</b> effects, sound profiles & <b>Performance Mode</b>!",
+                and "<b>Settings</b> sekmesinde 21 gorsel tema, ozel arka plan resmi, ses seviyesi ve <b>Performans Modu</b> seni bekliyor!"
+                or "Visit <b>Settings</b> for the Visual Theme Gallery, custom background images, sound volume & <b>Performance Mode</b>!",
             Target = refs.Pages,
             Padding = 4,
         },

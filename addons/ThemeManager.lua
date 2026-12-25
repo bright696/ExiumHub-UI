@@ -390,19 +390,6 @@ function ThemeManager:CreateThemeManager(groupbox)
         end
     end)
 
-    local savedBgEff = uiState and uiState.Get("BackgroundEffect", "Off") or "Off"
-    local bgEffDrop = groupbox:AddDropdown("ThemeManager_BgEffect", {
-        Text = "Animated Background Effect",
-        Values = { "Off", "Aurora", "Particles", "Starfield", "Snow", "Matrix Rain", "Grid Pulse", "Aurora + Particles" },
-        Default = tostring(savedBgEff),
-        Tooltip = "Choose an animated ambient background effect (auto-pauses in Performance Mode)",
-    })
-    bgEffDrop:OnChanged(function(mode)
-        if lib.SetBackgroundEffect then
-            lib:SetBackgroundEffect(mode)
-        end
-    end)
-
     groupbox:AddDivider("Window & Performance")
 
     local savedAnim = uiState and uiState.Get("AnimationStyle", "Pop") or "Pop"

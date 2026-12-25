@@ -163,16 +163,6 @@ function Library:SetBackgroundOpacity(opacity)
     end
 end
 
-function Library:SetBackgroundEffect(mode)
-    local m = tostring(mode or "Off")
-    UIState.Set("BackgroundEffect", m)
-    for _, win in ipairs(self._windows) do
-        if win.SetBackgroundEffect then
-            win:SetBackgroundEffect(m)
-        end
-    end
-end
-
 function Library:StartTour(stepsOrOpts, opts)
     if type(stepsOrOpts) == "table" and #stepsOrOpts > 0 then
         Tour.Start(self, stepsOrOpts, opts)
