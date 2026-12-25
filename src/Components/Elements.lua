@@ -3104,10 +3104,10 @@ function Elements.Attach(target, containerFrame, ctx)
         return accountObj
     end
 
-    -- 23. ADD 3D VIEWPORT / CHARACTER PREVIEW (Interactive 360° Drag + Overlay Style Preview!)
+    -- 23. ADD 3D VIEWPORT / CHARACTER PREVIEW (Exact 3D->2D Projection + Glow/Chams + Skeleton + Corner Box + Tracers!)
     function target:AddViewport(cfg)
         cfg = cfg or {}
-        local height = tonumber(cfg.Height) or 220
+        local height = tonumber(cfg.Height) or 250
         local autoRotate = (cfg.AutoRotate ~= false)
         local targetModel = cfg.Model
 
@@ -3123,7 +3123,7 @@ function Elements.Attach(target, containerFrame, ctx)
         local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.35)
         Themes.Register(stroke, { Color = "Border" })
 
-        -- Subtle top-to-bottom studio backdrop gradient
+        -- Subtle studio backdrop gradient
         Utility.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
@@ -3136,18 +3136,17 @@ function Elements.Attach(target, containerFrame, ctx)
         local vp = Utility.Create("ViewportFrame", {
             Size = UDim2.fromScale(1, 1),
             BackgroundTransparency = 1,
-            Ambient = Color3.fromRGB(185, 195, 220),
+            Ambient = Color3.fromRGB(190, 200, 225),
             LightColor = Color3.fromRGB(255, 255, 255),
-            LightDirection = Vector3.new(-1, -1.2, -1),
+            LightDirection = Vector3.new(-0.8, -1.0, -1.0),
             ZIndex = 11,
             Parent = card,
         })
 
         local worldModel = Utility.Create("WorldModel", { Parent = vp })
-        local cam = Utility.Create("Camera", { FieldOfView = 42, Parent = vp })
+        local cam = Utility.Create("Camera", { FieldOfView = 38, Parent = vp })
         vp.CurrentCamera = cam
 
-        -- Overlay Preview Layer (2D Box / Name / Health / Distance preview right on the 3D avatar!)
         local overlayLayer = Utility.Create("Frame", {
             Name = "PreviewOverlay",
             Size = UDim2.fromScale(1, 1),
@@ -3156,103 +3155,319 @@ function Elements.Attach(target, containerFrame, ctx)
             Parent = card,
         })
 
-        local previewColor = cfg.Color or Themes.GetColor("Accent")
-        local boxW, boxH = 88, 134
+        -- State for all customizable preview features
+        local state = {
+            BoxStyle = cfg.BoxStyle or (cfg.ShowBox == false and "Off" or "2D Box"), -- "Off" | "2D Box" | "Corner Box"
+            BoxFill = (cfg.BoxFill == true),
+            BoxFillAlpha = tonumber(cfg.BoxFillAlpha) or 0.84,
+            ShowName = (cfg.ShowName ~= false),
+            ShowDistance = (cfg.ShowDistance ~= false),
+            ShowTool = (cfg.ShowTool == true),
+            ToolText = tostring(cfg.ToolText or "[Classic Sword]"),
+            ShowHealth = (cfg.ShowHealth ~= false),
+            ShowHealthText = (cfg.ShowHealthText == true),
+            HealthPercent = tonumber(cfg.HealthPercent) or 0.86,
+            ShowArmor = (cfg.ShowArmor == true),
+            ArmorPercent = tonumber(cfg.ArmorPercent) or 0.65,
+            ShowHeadDot = (cfg.ShowHeadDot == true),
+            ShowSkeleton = (cfg.ShowSkeleton == true),
+            ShowTracer = (cfg.ShowTracer == true),
+            TracerOrigin = tostring(cfg.TracerOrigin or "Bottom"), -- "Bottom" | "Center" | "Top"
+            ShowGlow = (cfg.ShowGlow == true),
+            GlowStyle = tostring(cfg.GlowStyle or "Glow Shell"), -- "Glow Shell" | "Solid Chams" | "ForceField"
+            GlowTransparency = tonumber(cfg.GlowTransparency) or 0.55,
+            Color = cfg.Color or Themes.GetColor("Accent"),
+            GlowColor = cfg.GlowColor or cfg.Color or Themes.GetColor("Accent"),
+            SkeletonColor = cfg.SkeletonColor or Color3.fromRGB(241, 245, 249),
+            TracerColor = cfg.TracerColor or cfg.Color or Themes.GetColor("Accent"),
+            NameColor = cfg.NameColor or Color3.fromRGB(241, 245, 249),
+        }
 
+        -- Full 2D Box + Fill
         local boxFrame = Utility.Create("Frame", {
             Name = "BoxFrame",
-            Size = UDim2.fromOffset(boxW, boxH),
-            Position = UDim2.new(0.5, 0, 0.5, -2),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundColor3 = previewColor,
-            BackgroundTransparency = 0.92,
-            Visible = (cfg.ShowBox == true),
+            BackgroundColor3 = state.Color,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Visible = false,
             ZIndex = 13,
             Parent = overlayLayer,
         })
-        local boxStroke = Utility.Stroke(boxFrame, previewColor, 1.5, 0.05)
+        local boxStroke = Utility.Stroke(boxFrame, state.Color, 1.5, 0.04)
 
+        -- 8 Corner Box Bracket Lines (2 per corner)
+        local cornerLines = {}
+        for i = 1, 8 do
+            local ln = Utility.Create("Frame", {
+                Name = "Corner_" .. i,
+                BackgroundColor3 = state.Color,
+                BorderSizePixel = 0,
+                Visible = false,
+                ZIndex = 14,
+                Parent = overlayLayer,
+            })
+            cornerLines[i] = ln
+        end
+
+        -- Name Tag
         local nameLbl = Utility.Create("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 14),
-            Position = UDim2.new(0.5, 0, 0.5, -(boxH / 2) - 18),
-            AnchorPoint = Vector2.new(0.5, 0),
+            Size = UDim2.fromOffset(180, 15),
+            AnchorPoint = Vector2.new(0.5, 1),
             BackgroundTransparency = 1,
             Text = Players.LocalPlayer and Players.LocalPlayer.DisplayName or "Character",
-            TextColor3 = previewColor,
+            TextColor3 = state.NameColor,
             TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-            TextStrokeTransparency = 0.35,
+            TextStrokeTransparency = 0.25,
             Font = Themes.FontBold,
             TextSize = 11,
-            Visible = (cfg.ShowName == true),
-            ZIndex = 14,
+            Visible = state.ShowName,
+            ZIndex = 16,
             Parent = overlayLayer,
         })
 
+        -- Bottom Info Tag (Distance + optional Tool)
         local distLbl = Utility.Create("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 13),
-            Position = UDim2.new(0.5, 0, 0.5, (boxH / 2) + 4),
+            Size = UDim2.fromOffset(180, 14),
             AnchorPoint = Vector2.new(0.5, 0),
             BackgroundTransparency = 1,
             Text = "24.5m",
             TextColor3 = Color3.fromRGB(226, 232, 240),
             TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-            TextStrokeTransparency = 0.35,
+            TextStrokeTransparency = 0.25,
             Font = Themes.FontMono,
             TextSize = 10,
-            Visible = (cfg.ShowDistance == true),
-            ZIndex = 14,
+            Visible = state.ShowDistance,
+            ZIndex = 16,
             Parent = overlayLayer,
         })
 
+        -- Health Bar (left edge of projected box)
         local hpTrack = Utility.Create("Frame", {
-            Size = UDim2.fromOffset(4, boxH),
-            Position = UDim2.new(0.5, -(boxW / 2) - 9, 0.5, -2),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundColor3 = Color3.fromRGB(15, 23, 42),
-            BackgroundTransparency = 0.25,
-            Visible = (cfg.ShowHealth == true),
-            ZIndex = 14,
+            Size = UDim2.fromOffset(4, 100),
+            BackgroundColor3 = Color3.fromRGB(10, 14, 24),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            Visible = state.ShowHealth,
+            ZIndex = 15,
             Parent = overlayLayer,
         })
         Utility.Corner(hpTrack, 2)
         local hpFill = Utility.Create("Frame", {
-            Size = UDim2.new(1, 0, 0.85, 0),
+            Size = UDim2.new(1, 0, state.HealthPercent, 0),
             Position = UDim2.new(0, 0, 1, 0),
             AnchorPoint = Vector2.new(0, 1),
             BackgroundColor3 = Themes.GetColor("Success"),
             BorderSizePixel = 0,
-            ZIndex = 15,
+            ZIndex = 16,
             Parent = hpTrack,
         })
         Utility.Corner(hpFill, 2)
 
+        local hpText = Utility.Create("TextLabel", {
+            Size = UDim2.fromOffset(36, 12),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundTransparency = 1,
+            Text = tostring(math.floor(state.HealthPercent * 100)),
+            TextColor3 = Color3.fromRGB(241, 245, 249),
+            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+            TextStrokeTransparency = 0.25,
+            Font = Themes.FontBold,
+            TextSize = 9,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Visible = state.ShowHealth and state.ShowHealthText,
+            ZIndex = 16,
+            Parent = overlayLayer,
+        })
+
+        -- Armor / Shield Bar (bottom edge of box)
+        local armorTrack = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(80, 3),
+            BackgroundColor3 = Color3.fromRGB(10, 14, 24),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            Visible = state.ShowArmor,
+            ZIndex = 15,
+            Parent = overlayLayer,
+        })
+        Utility.Corner(armorTrack, 2)
+        local armorFill = Utility.Create("Frame", {
+            Size = UDim2.new(state.ArmorPercent, 0, 1, 0),
+            BackgroundColor3 = Color3.fromRGB(56, 189, 248),
+            BorderSizePixel = 0,
+            ZIndex = 16,
+            Parent = armorTrack,
+        })
+        Utility.Corner(armorFill, 2)
+
+        -- Head Dot / Circle
+        local headDot = Utility.Create("Frame", {
+            Size = UDim2.fromOffset(10, 10),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = state.Color,
+            BackgroundTransparency = 0.72,
+            Visible = state.ShowHeadDot,
+            ZIndex = 16,
+            Parent = overlayLayer,
+        })
+        Utility.Corner(headDot, 5)
+        local headStroke = Utility.Stroke(headDot, state.Color, 1.4, 0.05)
+
+        -- Tracer Line (2D rotated line frame)
+        local tracerLine = Utility.Create("Frame", {
+            Name = "TracerLine",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = state.TracerColor,
+            BorderSizePixel = 0,
+            Visible = state.ShowTracer,
+            ZIndex = 13,
+            Parent = overlayLayer,
+        })
+
+        -- Skeleton Lines Pool (up to 14 bone segments for R15/R6)
+        local skelLines = {}
+        for i = 1, 14 do
+            skelLines[i] = Utility.Create("Frame", {
+                Name = "Bone_" .. i,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundColor3 = state.SkeletonColor,
+                BorderSizePixel = 0,
+                Visible = false,
+                ZIndex = 14,
+                Parent = overlayLayer,
+            })
+        end
+
+        local function drawLine2D(frame, x1, y1, x2, y2, thickness, color)
+            local dx = x2 - x1
+            local dy = y2 - y1
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len < 1 then
+                frame.Visible = false
+                return
+            end
+            frame.Visible = true
+            frame.BackgroundColor3 = color
+            frame.Size = UDim2.fromOffset(math.floor(len + 0.5), thickness or 1.5)
+            frame.Position = UDim2.fromOffset((x1 + x2) * 0.5, (y1 + y2) * 0.5)
+            frame.Rotation = math.deg(math.atan2(dy, dx))
+        end
+
         -- Bottom hint bar
         local hintLbl = Utility.Create("TextLabel", {
-            Size = UDim2.new(1, -16, 0, 16),
-            Position = UDim2.new(0, 8, 1, -20),
+            Size = UDim2.new(1, -16, 0, 15),
+            Position = UDim2.new(0, 8, 1, -18),
             BackgroundTransparency = 1,
             Text = Locale.T("DragToRotate"),
             Font = Themes.Font,
-            TextSize = 10,
+            TextSize = 9,
             TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 15,
+            ZIndex = 17,
             Parent = card,
         })
         Themes.Register(hintLbl, { TextColor3 = "TextDim" })
         Locale.Register(hintLbl, "DragToRotate")
 
+        -- 3D Rig & Glow Shell State
         local clonedRig = nil
+        local glowShell = nil
+        local bodyParts = {}
+        local originalPartProps = {}
         local centerPoint = Vector3.new(0, 0, 0)
-        local camDistance = 6.2
-        local yaw = math.rad(20)
+        local camDistance = 8.2
+        local yaw = math.rad(16)
         local dragging = false
         local lastX = 0
+
+        local BODY_PART_NAMES = {
+            Head = true, Torso = true, UpperTorso = true, LowerTorso = true,
+            LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
+            RightUpperArm = true, RightLowerArm = true, RightHand = true,
+            LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true,
+            RightUpperLeg = true, RightLowerLeg = true, RightFoot = true,
+            ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
+        }
+
+        local R15_BONES = {
+            { "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
+            { "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" },
+            { "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+            { "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
+            { "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" },
+        }
+
+        local R6_BONES = {
+            { "Head", "Torso" },
+            { "Torso", "Left Arm" }, { "Torso", "Right Arm" },
+            { "Torso", "Left Leg" }, { "Torso", "Right Leg" },
+        }
+
+        local function rebuildGlowShell()
+            if glowShell and glowShell.Parent then
+                glowShell:Destroy()
+                glowShell = nil
+            end
+            -- Restore original part visuals first
+            for part, orig in pairs(originalPartProps) do
+                if part and part.Parent then
+                    pcall(function()
+                        part.Color = orig.Color
+                        part.Material = orig.Material
+                        part.Transparency = orig.Transparency
+                        if orig.TextureID ~= nil then part.TextureID = orig.TextureID end
+                    end)
+                end
+            end
+
+            if not clonedRig or not state.ShowGlow then return end
+
+            if state.GlowStyle == "Solid Chams" or state.GlowStyle == "ForceField" then
+                local mat = (state.GlowStyle == "ForceField") and Enum.Material.ForceField or Enum.Material.Neon
+                for _, part in ipairs(bodyParts) do
+                    if part and part.Parent then
+                        pcall(function()
+                            part.Color = state.GlowColor
+                            part.Material = mat
+                            part.Transparency = (state.GlowStyle == "ForceField") and 0.1 or math.clamp(state.GlowTransparency * 0.4, 0, 0.6)
+                            if part:IsA("MeshPart") then part.TextureID = "" end
+                        end)
+                    end
+                end
+            else
+                -- "Glow Shell": slightly inflated Neon silhouette aura around the character!
+                local shell = Utility.Create("Model", { Name = "ExiumGlowShell", Parent = worldModel })
+                for _, part in ipairs(bodyParts) do
+                    if part and part.Parent then
+                        local okC, copy = pcall(function()
+                            local p = Instance.new("Part")
+                            p.Size = part.Size * 1.12
+                            p.CFrame = part.CFrame
+                            p.Anchored = true
+                            p.CanCollide = false
+                            p.Material = Enum.Material.Neon
+                            p.Color = state.GlowColor
+                            p.Transparency = math.clamp(state.GlowTransparency, 0.15, 0.92)
+                            p.Shape = (part.Name == "Head") and Enum.PartType.Ball or Enum.PartType.Block
+                            p.Parent = shell
+                            return p
+                        end)
+                    end
+                end
+                glowShell = shell
+            end
+        end
 
         local function loadCharacterModel(srcModel)
             if clonedRig and clonedRig.Parent then
                 clonedRig:Destroy()
                 clonedRig = nil
             end
+            if glowShell and glowShell.Parent then
+                glowShell:Destroy()
+                glowShell = nil
+            end
+            table.clear(bodyParts)
+            table.clear(originalPartProps)
+
             local source = srcModel or (Players.LocalPlayer and Players.LocalPlayer.Character)
             if not source then return false end
 
@@ -3262,7 +3477,6 @@ function Elements.Attach(target, containerFrame, ctx)
             source.Archivable = prevArch
             if not ok or not clone then return false end
 
-            -- Strip scripts / sounds / forcefields for clean static preview
             for _, d in ipairs(clone:GetDescendants()) do
                 if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then
                     d:Destroy()
@@ -3275,17 +3489,249 @@ function Elements.Attach(target, containerFrame, ctx)
             clone.Parent = worldModel
             clonedRig = clone
 
-            local okBox, cf, size = pcall(function() return clone:GetBoundingBox() end)
-            if okBox and cf and size then
-                centerPoint = cf.Position
-                local maxDim = math.max(size.X, size.Y, size.Z, 4)
-                camDistance = maxDim * 1.18
-            else
-                local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChildWhichIsA("BasePart")
-                centerPoint = root and root.Position or Vector3.new(0, 0, 0)
-                camDistance = 6.2
+            -- Collect body parts (excluding HumanoidRootPart) for tight bounding box & glow shell
+            local minV = Vector3.new(math.huge, math.huge, math.huge)
+            local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
+
+            for _, d in ipairs(clone:GetChildren()) do
+                if d:IsA("BasePart") and BODY_PART_NAMES[d.Name] then
+                    table.insert(bodyParts, d)
+                end
             end
+            if #bodyParts == 0 then
+                for _, d in ipairs(clone:GetDescendants()) do
+                    if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" and d.Transparency < 1 then
+                        table.insert(bodyParts, d)
+                    end
+                end
+            end
+
+            for _, p in ipairs(bodyParts) do
+                originalPartProps[p] = {
+                    Color = p.Color,
+                    Material = p.Material,
+                    Transparency = p.Transparency,
+                    TextureID = p:IsA("MeshPart") and p.TextureID or nil,
+                }
+                local half = p.Size * 0.5
+                local cf = p.CFrame
+                for sx = -1, 1, 2 do
+                    for sy = -1, 1, 2 do
+                        for sz = -1, 1, 2 do
+                            local pt = cf:PointToWorldSpace(Vector3.new(sx * half.X, sy * half.Y, sz * half.Z))
+                            minV = Vector3.new(math.min(minV.X, pt.X), math.min(minV.Y, pt.Y), math.min(minV.Z, pt.Z))
+                            maxV = Vector3.new(math.max(maxV.X, pt.X), math.max(maxV.Y, pt.Y), math.max(maxV.Z, pt.Z))
+                        end
+                    end
+                end
+            end
+
+            if minV.X < math.huge then
+                centerPoint = (minV + maxV) * 0.5
+                local rigH = math.max(maxV.Y - minV.Y, 4.2)
+                local rigW = math.max(maxV.X - minV.X, maxV.Z - minV.Z, 2.5)
+                local fovRad = math.rad(cam.FieldOfView * 0.5)
+                -- Frame full body with comfortable margin for Name above head & Distance below feet!
+                camDistance = math.max((rigH * 0.5) / math.tan(fovRad) * 1.58, rigW * 2.1)
+            else
+                centerPoint = Vector3.new(0, 0, 0)
+                camDistance = 8.6
+            end
+
+            rebuildGlowShell()
             return true
+        end
+
+        -- Exact 3D world point -> 2D pixel inside ViewportFrame
+        local function projectToViewport(worldPos)
+            local vpSize = vp.AbsoluteSize
+            if vpSize.X <= 1 or vpSize.Y <= 1 then return nil end
+            local rel = cam.CFrame:PointToObjectSpace(worldPos)
+            local z = -rel.Z
+            if z <= 0.1 then return nil end
+            local halfH = z * math.tan(math.rad(cam.FieldOfView * 0.5))
+            local aspect = vpSize.X / vpSize.Y
+            local halfW = halfH * aspect
+            local u = 0.5 + (rel.X / (2 * halfW))
+            local v = 0.5 - (rel.Y / (2 * halfH))
+            return u * vpSize.X, v * vpSize.Y
+        end
+
+        local function updateOverlayVisuals()
+            if not clonedRig or #bodyParts == 0 then return end
+            local vpSize = vp.AbsoluteSize
+            if vpSize.X <= 4 or vpSize.Y <= 4 then return end
+
+            -- Project all 8 corners of every body part -> exact tight pixel bounding box!
+            local minX, minY = math.huge, math.huge
+            local maxX, maxY = -math.huge, -math.huge
+            for _, p in ipairs(bodyParts) do
+                if p and p.Parent then
+                    local half = p.Size * 0.5
+                    local cf = p.CFrame
+                    for sx = -1, 1, 2 do
+                        for sy = -1, 1, 2 do
+                            for sz = -1, 1, 2 do
+                                local pt = cf:PointToWorldSpace(Vector3.new(sx * half.X, sy * half.Y, sz * half.Z))
+                                local px, py = projectToViewport(pt)
+                                if px and py then
+                                    if px < minX then minX = px end
+                                    if px > maxX then maxX = px end
+                                    if py < minY then minY = py end
+                                    if py > maxY then maxY = py end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            if minX == math.huge then return end
+
+            -- Slight clean padding around character edges
+            local padX, padY = 4, 4
+            minX = math.max(4, minX - padX)
+            maxX = math.min(vpSize.X - 4, maxX + padX)
+            minY = math.max(16, minY - padY)
+            maxY = math.min(vpSize.Y - 18, maxY + padY)
+            local bw = math.max(maxX - minX, 16)
+            local bh = math.max(maxY - minY, 24)
+            local cx = (minX + maxX) * 0.5
+
+            -- 1. Box / Corner Box / Box Fill
+            local is2D = (state.BoxStyle == "2D Box")
+            local isCorner = (state.BoxStyle == "Corner Box")
+            boxFrame.Position = UDim2.fromOffset(minX, minY)
+            boxFrame.Size = UDim2.fromOffset(bw, bh)
+            boxFrame.BackgroundColor3 = state.Color
+            boxFrame.BackgroundTransparency = state.BoxFill and state.BoxFillAlpha or 1
+            boxFrame.Visible = is2D or (isCorner and state.BoxFill)
+            boxStroke.Enabled = is2D
+            boxStroke.Color = state.Color
+
+            local cLen = math.max(math.floor(math.min(bw, bh) * 0.24), 8)
+            local thick = 2
+            local cornerDefs = {
+                { minX, minY, cLen, thick }, { minX, minY, thick, cLen },
+                { maxX - cLen, minY, cLen, thick }, { maxX - thick, minY, thick, cLen },
+                { minX, maxY - thick, cLen, thick }, { minX, maxY - cLen, thick, cLen },
+                { maxX - cLen, maxY - thick, cLen, thick }, { maxX - thick, maxY - cLen, thick, cLen },
+            }
+            for i = 1, 8 do
+                local ln = cornerLines[i]
+                ln.Visible = isCorner
+                if isCorner then
+                    local d = cornerDefs[i]
+                    ln.BackgroundColor3 = state.Color
+                    ln.Position = UDim2.fromOffset(d[1], d[2])
+                    ln.Size = UDim2.fromOffset(d[3], d[4])
+                end
+            end
+
+            -- 2. Name Tag (above head)
+            nameLbl.Visible = state.ShowName
+            nameLbl.TextColor3 = state.NameColor
+            nameLbl.Position = UDim2.fromOffset(cx, minY - 2)
+
+            -- 3. Armor Bar (below box) & Distance/Tool Tag
+            local bottomOffset = maxY + 3
+            armorTrack.Visible = state.ShowArmor
+            if state.ShowArmor then
+                armorTrack.Position = UDim2.fromOffset(minX, bottomOffset)
+                armorTrack.Size = UDim2.fromOffset(bw, 3)
+                armorFill.Size = UDim2.new(state.ArmorPercent, 0, 1, 0)
+                bottomOffset += 6
+            end
+
+            local showBottomTag = state.ShowDistance or state.ShowTool
+            distLbl.Visible = showBottomTag
+            if showBottomTag then
+                if state.ShowDistance and state.ShowTool then
+                    distLbl.Text = "24.5m  •  " .. state.ToolText
+                elseif state.ShowDistance then
+                    distLbl.Text = "24.5m"
+                else
+                    distLbl.Text = state.ToolText
+                end
+                distLbl.Position = UDim2.fromOffset(cx, bottomOffset)
+            end
+
+            -- 4. Health Bar (hugging left edge of box with smooth green->yellow->red color!)
+            hpTrack.Visible = state.ShowHealth
+            hpText.Visible = state.ShowHealth and state.ShowHealthText
+            if state.ShowHealth then
+                hpTrack.Position = UDim2.fromOffset(minX - 7, minY)
+                hpTrack.Size = UDim2.fromOffset(4, bh)
+                local hp = state.HealthPercent
+                hpFill.Size = UDim2.new(1, 0, hp, 0)
+                local hpCol = (hp >= 0.5)
+                    and Color3.fromRGB(245, 158, 11):Lerp(Color3.fromRGB(52, 211, 153), (hp - 0.5) * 2)
+                    or Color3.fromRGB(244, 63, 94):Lerp(Color3.fromRGB(245, 158, 11), hp * 2)
+                hpFill.BackgroundColor3 = hpCol
+                if state.ShowHealthText then
+                    hpText.Text = tostring(math.floor(hp * 100 + 0.5))
+                    hpText.TextColor3 = hpCol
+                    hpText.Position = UDim2.fromOffset(minX - 10, minY + bh * (1 - hp))
+                end
+            end
+
+            -- 5. Head Dot (exact projected Head position)
+            local headPart = clonedRig:FindFirstChild("Head")
+            if state.ShowHeadDot and headPart then
+                local hx, hy = projectToViewport(headPart.Position)
+                if hx and hy then
+                    headDot.Visible = true
+                    headDot.Position = UDim2.fromOffset(hx, hy)
+                    headDot.BackgroundColor3 = state.Color
+                    headStroke.Color = state.Color
+                else
+                    headDot.Visible = false
+                end
+            else
+                headDot.Visible = false
+            end
+
+            -- 6. Tracer Line
+            if state.ShowTracer then
+                local ox, oy = vpSize.X * 0.5, vpSize.Y
+                if state.TracerOrigin == "Center" then
+                    oy = vpSize.Y * 0.5
+                elseif state.TracerOrigin == "Top" then
+                    oy = 0
+                end
+                drawLine2D(tracerLine, ox, oy, cx, maxY, 1.4, state.TracerColor)
+            else
+                tracerLine.Visible = false
+            end
+
+            -- 7. Live 3D-Projected Skeleton Lines
+            if state.ShowSkeleton then
+                local bones = clonedRig:FindFirstChild("UpperTorso") and R15_BONES or R6_BONES
+                for i = 1, #skelLines do
+                    local pair = bones[i]
+                    if pair then
+                        local pA = clonedRig:FindFirstChild(pair[1])
+                        local pB = clonedRig:FindFirstChild(pair[2])
+                        if pA and pB then
+                            local x1, y1 = projectToViewport(pA.Position)
+                            local x2, y2 = projectToViewport(pB.Position)
+                            if x1 and y1 and x2 and y2 then
+                                drawLine2D(skelLines[i], x1, y1, x2, y2, 1.5, state.SkeletonColor)
+                            else
+                                skelLines[i].Visible = false
+                            end
+                        else
+                            skelLines[i].Visible = false
+                        end
+                    else
+                        skelLines[i].Visible = false
+                    end
+                end
+            else
+                for i = 1, #skelLines do
+                    skelLines[i].Visible = false
+                end
+            end
         end
 
         -- Try initial load & retry when character spawns
@@ -3323,32 +3769,53 @@ function Elements.Attach(target, containerFrame, ctx)
             if not card or not card.Parent or lib.Unloaded then return end
             if not card.Visible then return end
             if autoRotate and not dragging then
-                yaw += dt * 0.55
+                yaw += dt * 0.52
             end
-            local camPos = centerPoint + Vector3.new(math.sin(yaw) * camDistance, 0.45, math.cos(yaw) * camDistance)
+            local camPos = centerPoint + Vector3.new(math.sin(yaw) * camDistance, 0.15, math.cos(yaw) * camDistance)
             cam.CFrame = CFrame.lookAt(camPos, centerPoint)
+            updateOverlayVisuals()
         end))
 
         local vpObj = { Holder = card, Viewport = vp }
 
         function vpObj:SetPreviewOptions(opts)
             if type(opts) ~= "table" then return self end
-            if opts.Box ~= nil then boxFrame.Visible = (opts.Box == true) end
-            if opts.Name ~= nil then nameLbl.Visible = (opts.Name == true) end
-            if opts.Health ~= nil then hpTrack.Visible = (opts.Health == true) end
-            if opts.Distance ~= nil then distLbl.Visible = (opts.Distance == true) end
+            if opts.Box ~= nil then
+                state.BoxStyle = (opts.Box == true) and "2D Box" or "Off"
+            end
+            if opts.BoxStyle ~= nil then state.BoxStyle = tostring(opts.BoxStyle) end
+            if opts.BoxFill ~= nil then state.BoxFill = (opts.BoxFill == true) end
+            if opts.BoxFillAlpha ~= nil then state.BoxFillAlpha = math.clamp(tonumber(opts.BoxFillAlpha) or 0.84, 0.1, 0.98) end
+            if opts.Name ~= nil then state.ShowName = (opts.Name == true) end
+            if opts.Distance ~= nil then state.ShowDistance = (opts.Distance == true) end
+            if opts.Tool ~= nil then state.ShowTool = (opts.Tool == true) end
+            if opts.ToolText ~= nil then state.ToolText = tostring(opts.ToolText) end
+            if opts.Health ~= nil then state.ShowHealth = (opts.Health == true) end
+            if opts.HealthText ~= nil then state.ShowHealthText = (opts.HealthText == true) end
+            if opts.HealthPercent ~= nil then state.HealthPercent = math.clamp(tonumber(opts.HealthPercent) or 1, 0, 1) end
+            if opts.Armor ~= nil then state.ShowArmor = (opts.Armor == true) end
+            if opts.ArmorPercent ~= nil then state.ArmorPercent = math.clamp(tonumber(opts.ArmorPercent) or 1, 0, 1) end
+            if opts.HeadDot ~= nil then state.ShowHeadDot = (opts.HeadDot == true) end
+            if opts.Skeleton ~= nil then state.ShowSkeleton = (opts.Skeleton == true) end
+            if opts.Tracer ~= nil then state.ShowTracer = (opts.Tracer == true) end
+            if opts.TracerOrigin ~= nil then state.TracerOrigin = tostring(opts.TracerOrigin) end
             if opts.AutoRotate ~= nil then autoRotate = (opts.AutoRotate == true) end
             if opts.NameText ~= nil then nameLbl.Text = tostring(opts.NameText) end
-            if opts.HealthPercent ~= nil then
-                local pct = math.clamp(tonumber(opts.HealthPercent) or 1, 0, 1)
-                Utility.Tween(hpFill, 0.2, { Size = UDim2.new(1, 0, pct, 0) })
-            end
             if typeof(opts.Color) == "Color3" then
-                previewColor = opts.Color
-                boxStroke.Color = previewColor
-                boxFrame.BackgroundColor3 = previewColor
-                nameLbl.TextColor3 = previewColor
+                state.Color = opts.Color
+                state.TracerColor = opts.Color
             end
+            if typeof(opts.NameColor) == "Color3" then state.NameColor = opts.NameColor end
+            if typeof(opts.SkeletonColor) == "Color3" then state.SkeletonColor = opts.SkeletonColor end
+            if typeof(opts.TracerColor) == "Color3" then state.TracerColor = opts.TracerColor end
+
+            local needGlowRebuild = false
+            if opts.Glow ~= nil then state.ShowGlow = (opts.Glow == true); needGlowRebuild = true end
+            if opts.GlowStyle ~= nil then state.GlowStyle = tostring(opts.GlowStyle); needGlowRebuild = true end
+            if opts.GlowTransparency ~= nil then state.GlowTransparency = math.clamp(tonumber(opts.GlowTransparency) or 0.55, 0.1, 0.95); needGlowRebuild = true end
+            if typeof(opts.GlowColor) == "Color3" then state.GlowColor = opts.GlowColor; needGlowRebuild = true end
+            if needGlowRebuild then rebuildGlowShell() end
+
             return self
         end
 

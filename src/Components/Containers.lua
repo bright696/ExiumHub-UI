@@ -45,13 +45,47 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
 
     local titleX = 12
+    local starBtn = nil
+    local starIcon = nil
+    local isCardFavorited = false
+
+    -- Left Star Pin Button on every Groupbox card header!
+    if ctx.Window and not ctx.NoFavoriteStar then
+        starBtn = Utility.Create("TextButton", {
+            Name = "FavoriteStarBtn",
+            Size = UDim2.fromOffset(22, 22),
+            Position = UDim2.new(0, 8, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 9,
+            Parent = header,
+        })
+        Utility.Corner(starBtn, 6)
+        Themes.Register(starBtn, { BackgroundColor3 = "SurfaceHover" })
+
+        starIcon = Icons.Create(starBtn, "star", 13, Themes.GetColor("TextDim"), 10)
+        if starIcon then
+            starIcon.Position = UDim2.fromScale(0.5, 0.5)
+            starIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+
+        if ctx.Library and ctx.Library._tooltip then
+            ctx.Library._tooltip:Bind(starBtn, function()
+                return isCardFavorited and Locale.T("UnpinFromFavorites") or Locale.T("PinToFavorites")
+            end)
+        end
+        titleX = 33
+    end
+
     if iconInput then
         local ic = Icons.Create(header, iconInput, 14, Themes.GetColor("Accent"), 8)
         if ic then
-            ic.Position = UDim2.new(0, 12, 0.5, 0)
+            ic.Position = UDim2.new(0, titleX, 0.5, 0)
             ic.AnchorPoint = Vector2.new(0, 0.5)
             Themes.Register(ic, ic:IsA("ImageLabel") and { ImageColor3 = "Accent" } or { TextColor3 = "Accent" })
-            titleX = 32
+            titleX = titleX + 20
         end
     end
 
@@ -158,7 +192,47 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         Name = tostring(name or "Section"),
         Holder = card,
         Content = content,
+        _origParent = parentColumn,
+        _origLayoutOrder = card.LayoutOrder,
+        _isFullWidth = (parentColumn.Name == "FullSlot"),
     }
+
+    local function setStarVisual(pinned)
+        isCardFavorited = (pinned == true)
+        if starIcon then
+            local col = isCardFavorited and Color3.fromRGB(250, 204, 21) or Themes.GetColor("TextDim")
+            Utility.Tween(starIcon, 0.16, { ImageColor3 = col })
+        end
+    end
+    groupbox._setStarVisual = setStarVisual
+
+    Themes.RegisterCallback(function()
+        if starIcon and starIcon.Parent and not isCardFavorited then
+            starIcon.ImageColor3 = Themes.GetColor("TextDim")
+        end
+    end)
+
+    if starBtn then
+        starBtn.MouseEnter:Connect(function()
+            Utility.Tween(starBtn, 0.12, { BackgroundTransparency = 0.45 })
+            if starIcon and not isCardFavorited then
+                Utility.Tween(starIcon, 0.12, { ImageColor3 = Color3.fromRGB(250, 204, 21) })
+            end
+        end)
+        starBtn.MouseLeave:Connect(function()
+            Utility.Tween(starBtn, 0.12, { BackgroundTransparency = 1 })
+            if starIcon and not isCardFavorited then
+                Utility.Tween(starIcon, 0.12, { ImageColor3 = Themes.GetColor("TextDim") })
+            end
+        end)
+        starBtn.MouseButton1Click:Connect(function()
+            Utility.PlaySound("Click")
+            if ctx.Window and ctx.Window.ToggleFavoriteCard then
+                ctx.Window:ToggleFavoriteCard(groupbox)
+            end
+        end)
+    end
+
     local subCtx = {
         Library = ctx.Library,
         Window = ctx.Window,
@@ -944,6 +1018,7 @@ function Containers.CreateWindow(library, opts)
         end
         if profileDispRef then profileDispRef.Visible = not sidebarCollapsed end
         if profileUserRef then profileUserRef.Visible = not sidebarCollapsed end
+        if window._updateFavBadge then window._updateFavBadge() end
 
         task.delay(0.25, function()
             if self._activeTab then self:_syncSlidingIndicator(self._activeTab, true) end
@@ -971,8 +1046,15 @@ function Containers.CreateWindow(library, opts)
 
     function window:SelectTab(tab)
         if not tab then return end
-        local switched = (self._activeTab ~= tab)
+        local prevTab = self._activeTab
+        local switched = (prevTab ~= tab)
         self._activeTab = tab
+
+        -- Restore or mount starred Groupbox cards seamlessly when leaving/entering Favorites tab
+        if switched and self._syncFavoritesMount then
+            self._syncFavoritesMount(tab)
+        end
+
         for _, t in ipairs(self._tabs) do
             local isSel = (t == tab)
             t.Page.Visible = isSel
@@ -983,7 +1065,8 @@ function Containers.CreateWindow(library, opts)
             t.Label.TextColor3 = isSel and Themes.GetColor("Text") or Themes.GetColor("TextMuted")
             t.Label.Font = isSel and Themes.FontBold or Themes.Font
             if t.Icon then
-                local col = isSel and Themes.GetColor("Accent") or Themes.GetColor("TextMuted")
+                local col = (t._isFavoritesTab and Color3.fromRGB(250, 204, 21))
+                    or (isSel and Themes.GetColor("Accent") or Themes.GetColor("TextMuted"))
                 if t.Icon:IsA("ImageLabel") then
                     Utility.Tween(t.Icon, 0.18, { ImageColor3 = col })
                 else
@@ -1247,7 +1330,8 @@ function Containers.CreateWindow(library, opts)
 
         table.insert(self._tabs, tab)
         applyResponsiveLayout()
-        if #self._tabs == 1 then
+        -- Select the first user tab (skipping the always-visible Favorites tab)
+        if not tab._isFavoritesTab and (self._activeTab == nil or self._activeTab._isFavoritesTab) then
             self:SelectTab(tab)
         end
 
@@ -1255,40 +1339,175 @@ function Containers.CreateWindow(library, opts)
     end
 
     -- ========================================================================
-    -- FAVORITES / PINNED CONTROLS SYSTEM (Right-Click Pin to Favorites!)
+    -- ALWAYS-VISIBLE FAVORITES TAB IN SIDEBAR (Starred Cards + Pinned Controls!)
     -- ========================================================================
     local favoritesMap = {}
     local favoritesOrder = {}
-    local favoritesTab = nil
-    local favoritesBox = nil
+    local pinnedCards = {}
+    local pinnedCardSet = {}
+
+    local favoritesTab = window:AddTab(Locale.T("FavoritesTab"), "star")
+    favoritesTab._isFavoritesTab = true
+    favoritesTab.Button.LayoutOrder = -1000
+    Locale.Register(favoritesTab.Label, "FavoritesTab")
+    if favoritesTab.Icon and favoritesTab.Icon:IsA("ImageLabel") then
+        favoritesTab.Icon.ImageColor3 = Color3.fromRGB(250, 204, 21)
+    end
+
+    -- Live favorite count badge on right side of Favorites sidebar button
+    local favCountBadge = Utility.Create("TextLabel", {
+        Name = "FavCountBadge",
+        Size = UDim2.fromOffset(20, 16),
+        Position = UDim2.new(1, -8, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Color3.fromRGB(250, 204, 21),
+        BackgroundTransparency = 0.82,
+        Text = "0",
+        TextColor3 = Color3.fromRGB(250, 204, 21),
+        Font = Themes.FontBold,
+        TextSize = 10,
+        Visible = false,
+        ZIndex = 8,
+        Parent = favoritesTab.Button,
+    })
+    Utility.Corner(favCountBadge, 8)
+
+    -- Empty-state guide card shown when nothing is starred yet
+    local favEmptyCard = Utility.Create("Frame", {
+        Name = "FavoritesEmptyState",
+        Size = UDim2.new(1, 0, 0, 110),
+        ZIndex = 6,
+        Parent = favoritesTab.FullSlot,
+    })
+    Themes.Register(favEmptyCard, { BackgroundColor3 = "SurfaceElevated" })
+    Utility.Corner(favEmptyCard, 10)
+    Utility.Stroke(favEmptyCard, Themes.GetColor("Border"), 1, 0.42)
+
+    local emptyStar = Icons.Create(favEmptyCard, "star", 26, Color3.fromRGB(250, 204, 21), 7)
+    if emptyStar then
+        emptyStar.Position = UDim2.new(0.5, 0, 0, 22)
+        emptyStar.AnchorPoint = Vector2.new(0.5, 0)
+    end
+    local emptyLbl = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -36, 0, 36),
+        Position = UDim2.new(0.5, 0, 0, 56),
+        AnchorPoint = Vector2.new(0.5, 0),
+        BackgroundTransparency = 1,
+        Text = Locale.T("FavoritesEmpty"),
+        Font = Themes.Font,
+        TextSize = 12,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 7,
+        Parent = favEmptyCard,
+    })
+    Themes.Register(emptyLbl, { TextColor3 = "TextMuted" })
+    Locale.Register(emptyLbl, "FavoritesEmpty")
+
+    -- Groupbox for individually right-clicked pinned controls (hidden when none)
+    local favoritesBox = createGroupbox(favoritesTab.FullSlot, Locale.T("FavoritesGroup"), "star", {
+        Library = library,
+        Window = window,
+        Tab = favoritesTab,
+        NoFavoriteStar = true,
+    })
+    favoritesBox.Holder.Visible = false
+
+    local function updateFavCountBadge()
+        local total = #pinnedCards + #favoritesOrder
+        favCountBadge.Text = tostring(total)
+        favCountBadge.Visible = (total > 0 and not sidebarCollapsed)
+        favEmptyCard.Visible = (total == 0)
+        favoritesBox.Holder.Visible = (#favoritesOrder > 0)
+    end
+    window._updateFavBadge = updateFavCountBadge
+
+    -- Mount or restore starred Groupbox cards seamlessly when switching into/out of Favorites
+    function window._syncFavoritesMount(targetTab)
+        if targetTab == favoritesTab then
+            local colIdx = 0
+            for _, gb in ipairs(pinnedCards) do
+                if gb and gb.Holder then
+                    if gb._isFullWidth then
+                        gb.Holder.Parent = favoritesTab.FullSlot
+                    else
+                        colIdx += 1
+                        gb.Holder.Parent = (colIdx % 2 == 1) and favoritesTab.LeftColumn or favoritesTab.RightColumn
+                    end
+                    gb.Holder.LayoutOrder = colIdx
+                end
+            end
+        else
+            for _, gb in ipairs(pinnedCards) do
+                if gb and gb.Holder and gb._origParent and gb._origParent.Parent then
+                    gb.Holder.Parent = gb._origParent
+                    gb.Holder.LayoutOrder = gb._origLayoutOrder or 0
+                end
+            end
+        end
+        updateFavCountBadge()
+    end
+
+    function window:IsCardFavorited(gb)
+        return pinnedCardSet[gb] == true
+    end
+
+    function window:ToggleFavoriteCard(gb)
+        if not gb or not gb.Holder then return end
+        if pinnedCardSet[gb] then
+            pinnedCardSet[gb] = nil
+            for i = #pinnedCards, 1, -1 do
+                if pinnedCards[i] == gb then
+                    table.remove(pinnedCards, i)
+                    break
+                end
+            end
+            if gb._setStarVisual then gb._setStarVisual(false) end
+            -- Restore immediately back to original tab column
+            if gb._origParent and gb._origParent.Parent then
+                gb.Holder.Parent = gb._origParent
+                gb.Holder.LayoutOrder = gb._origLayoutOrder or 0
+            end
+            if window._activeTab == favoritesTab then
+                window._syncFavoritesMount(favoritesTab)
+            else
+                updateFavCountBadge()
+            end
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Removed <b>" .. tostring(gb.Name) .. "</b> from Favorites.",
+                Type = "Info",
+                Icon = "star",
+                Time = 2.5,
+            })
+        else
+            pinnedCardSet[gb] = true
+            table.insert(pinnedCards, gb)
+            if gb._setStarVisual then gb._setStarVisual(true) end
+            if window._activeTab == favoritesTab then
+                window._syncFavoritesMount(favoritesTab)
+            else
+                updateFavCountBadge()
+            end
+            library:Notify({
+                Title = Locale.T("FavoritesTab"),
+                Description = "Added <b>" .. tostring(gb.Name) .. "</b> to Favorites!",
+                Type = "Success",
+                Icon = "star",
+                Time = 2.5,
+            })
+        end
+    end
 
     local function rebuildFavoritesBox()
-        if not favoritesTab then
-            favoritesTab = window:AddTab(Locale.T("FavoritesTab"), "star")
-            favoritesTab.Button.LayoutOrder = -100
-            Locale.Register(favoritesTab.Label, "FavoritesTab")
-            favoritesBox = favoritesTab:AddFullGroupbox(Locale.T("FavoritesGroup"), "star")
-        end
-
-        -- Clear old mirror rows
         for _, child in ipairs(favoritesBox.Content:GetChildren()) do
             if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
                 child:Destroy()
             end
         end
 
-        favoritesTab.Button.Visible = (#favoritesOrder > 0)
-        if #favoritesOrder == 0 then
-            if window._activeTab == favoritesTab then
-                for _, t in ipairs(window._tabs) do
-                    if t ~= favoritesTab then
-                        window:SelectTab(t)
-                        break
-                    end
-                end
-            end
-            return
-        end
+        updateFavCountBadge()
+        if #favoritesOrder == 0 then return end
 
         local favCtx = {
             Library = library,

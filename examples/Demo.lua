@@ -380,46 +380,178 @@ SelectBox:AddPlayerCard(LocalPlayer)
 -- ============================================================================
 -- TAB 3: 3D CHARACTER PREVIEW & WORLD STUDIO
 -- ============================================================================
-local PreviewBox = PreviewTab:AddLeftGroupbox("3D Character & Overlay Preview", "user")
+local PreviewBox = PreviewTab:AddLeftGroupbox("3D Character & Visual Preview", "user")
 local charPreview = PreviewBox:AddCharacterPreview({
-    Height = 230,
+    Height = 265,
     AutoRotate = true,
-    ShowBox = true,
+    BoxStyle = "Corner Box",
+    BoxFill = true,
+    BoxFillAlpha = 0.88,
     ShowName = true,
     ShowHealth = true,
+    ShowHealthText = true,
+    ShowArmor = true,
     ShowDistance = true,
+    ShowTool = true,
+    ShowHeadDot = false,
+    ShowSkeleton = false,
+    ShowTracer = false,
+    ShowGlow = true,
+    GlowStyle = "Glow Shell",
+    GlowTransparency = 0.55,
 })
 
-PreviewBox:AddToggle("PrevBox", {
-    Text = "Bounding Box Overlay",
+PreviewBox:AddSegmented("PrevBoxStyle", {
+    Text = "Box Style",
+    Values = { "Off", "2D Box", "Corner Box" },
+    Default = "Corner Box",
+    Callback = function(v) charPreview:SetPreviewOptions({ BoxStyle = v }) end,
+})
+
+PreviewBox:AddToggle("PrevBoxFill", {
+    Text = "Box Fill Shading",
     Default = true,
-    Callback = function(v) charPreview:SetPreviewOptions({ Box = v }) end,
+    Callback = function(v) charPreview:SetPreviewOptions({ BoxFill = v }) end,
 }):AddColorPicker("PrevColor", {
     Default = Color3.fromRGB(99, 102, 241),
-    Title = "Overlay Color",
+    Title = "Box & Accent Color",
     Callback = function(c) charPreview:SetPreviewOptions({ Color = c }) end,
 })
 
-PreviewBox:AddToggle("PrevName", {
-    Text = "Name & Distance Tags",
+PreviewBox:AddSlider("PrevBoxFillAlpha", {
+    Text = "Box Fill Transparency",
+    Default = 88,
+    Min = 30,
+    Max = 96,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) charPreview:SetPreviewOptions({ BoxFillAlpha = v / 100 }) end,
+})
+
+PreviewBox:AddDivider("Player Glow & Chams")
+
+PreviewBox:AddToggle("PrevGlow", {
+    Text = "Player Glow / Chams",
     Default = true,
-    Callback = function(v) charPreview:SetPreviewOptions({ Name = v, Distance = v }) end,
+    Callback = function(v) charPreview:SetPreviewOptions({ Glow = v }) end,
+}):AddColorPicker("PrevGlowColor", {
+    Default = Color3.fromRGB(99, 102, 241),
+    Title = "Glow / Chams Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ GlowColor = c }) end,
+})
+
+PreviewBox:AddDropdown("PrevGlowStyle", {
+    Text = "Glow / Chams Material",
+    Values = { "Glow Shell", "Solid Chams", "ForceField" },
+    Default = "Glow Shell",
+    Callback = function(v) charPreview:SetPreviewOptions({ GlowStyle = v }) end,
+})
+
+PreviewBox:AddSlider("PrevGlowAlpha", {
+    Text = "Glow Transparency",
+    Default = 55,
+    Min = 15,
+    Max = 90,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) charPreview:SetPreviewOptions({ GlowTransparency = v / 100 }) end,
+})
+
+PreviewBox:AddDivider("Skeleton, Head Dot & Tracers")
+
+PreviewBox:AddToggle("PrevSkeleton", {
+    Text = "3D Projected Skeleton",
+    Default = false,
+    Callback = function(v) charPreview:SetPreviewOptions({ Skeleton = v }) end,
+}):AddColorPicker("PrevSkelColor", {
+    Default = Color3.fromRGB(241, 245, 249),
+    Title = "Skeleton Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ SkeletonColor = c }) end,
+})
+
+PreviewBox:AddToggle("PrevHeadDot", {
+    Text = "Head Circle / Dot",
+    Default = false,
+    Callback = function(v) charPreview:SetPreviewOptions({ HeadDot = v }) end,
+})
+
+PreviewBox:AddToggle("PrevTracer", {
+    Text = "Tracer Line",
+    Default = false,
+    Callback = function(v) charPreview:SetPreviewOptions({ Tracer = v }) end,
+}):AddColorPicker("PrevTracerColor", {
+    Default = Color3.fromRGB(99, 102, 241),
+    Title = "Tracer Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ TracerColor = c }) end,
+})
+
+PreviewBox:AddSegmented("PrevTracerOrigin", {
+    Text = "Tracer Origin",
+    Values = { "Bottom", "Center", "Top" },
+    Default = "Bottom",
+    Callback = function(v) charPreview:SetPreviewOptions({ TracerOrigin = v }) end,
+})
+
+PreviewBox:AddDivider("Tags, Health & Armor Bars")
+
+PreviewBox:AddToggle("PrevName", {
+    Text = "Name Tag",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Name = v }) end,
+}):AddColorPicker("PrevNameColor", {
+    Default = Color3.fromRGB(241, 245, 249),
+    Title = "Name Tag Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ NameColor = c }) end,
+})
+
+PreviewBox:AddToggle("PrevDist", {
+    Text = "Distance Tag",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Distance = v }) end,
+})
+
+PreviewBox:AddToggle("PrevTool", {
+    Text = "Equipped Tool Tag",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Tool = v }) end,
 })
 
 PreviewBox:AddToggle("PrevHealth", {
-    Text = "Health Bar Overlay",
+    Text = "Health Bar",
     Default = true,
     Callback = function(v) charPreview:SetPreviewOptions({ Health = v }) end,
 })
 
+PreviewBox:AddToggle("PrevHealthNum", {
+    Text = "Health Numeric Value",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ HealthText = v }) end,
+})
+
 PreviewBox:AddSlider("PrevHealthPct", {
     Text = "Preview Health %",
-    Default = 85,
+    Default = 86,
     Min = 0,
     Max = 100,
     Rounding = 0,
     Suffix = "%",
     Callback = function(v) charPreview:SetPreviewOptions({ HealthPercent = v / 100 }) end,
+})
+
+PreviewBox:AddToggle("PrevArmor", {
+    Text = "Shield / Armor Bar",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Armor = v }) end,
+})
+
+PreviewBox:AddSlider("PrevArmorPct", {
+    Text = "Preview Armor %",
+    Default = 65,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) charPreview:SetPreviewOptions({ ArmorPercent = v / 100 }) end,
 })
 
 PreviewBox:AddToggle("PrevAutoSpin", {
