@@ -30,7 +30,7 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         BackgroundColor3 = "SurfaceElevated",
         BackgroundTransparency = function(cur)
             if cur.Glass then return cur.CardTransparency or 0.28 end
-            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.34 end
             return cur.CardTransparency or 0
         end,
     })
@@ -280,7 +280,7 @@ local function createTabbox(parentColumn, title, ctx)
         BackgroundColor3 = "SurfaceElevated",
         BackgroundTransparency = function(cur)
             if cur.Glass then return cur.CardTransparency or 0.28 end
-            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.34 end
             return cur.CardTransparency or 0
         end,
     })
@@ -493,10 +493,12 @@ function Containers.CreateWindow(library, opts)
     local bgImage = Utility.Create("ImageLabel", {
         Name = "ExiumBackgroundImage",
         Size = UDim2.fromScale(1, 1),
+        Position = UDim2.fromScale(0, 0),
         BackgroundTransparency = 1,
+        BorderSizePixel = 0,
         Image = "",
         ImageTransparency = 0.72,
-        ScaleType = Enum.ScaleType.Crop,
+        ScaleType = Enum.ScaleType.Stretch,
         Visible = false,
         ZIndex = 2,
         Parent = main,
@@ -606,7 +608,10 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(header, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.32 or (hasBgImage and 0.24 or 0) end,
+        BackgroundTransparency = function(cur)
+            if hasBgImage then return 1 end
+            return cur.Glass and 0.32 or 0
+        end,
     })
     Utility.Corner(header, 14)
 
@@ -819,7 +824,10 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(sidebar, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.35 or (hasBgImage and 0.24 or 0) end,
+        BackgroundTransparency = function(cur)
+            if hasBgImage then return 1 end
+            return cur.Glass and 0.35 or 0
+        end,
     })
     Utility.Corner(sidebar, 14)
 

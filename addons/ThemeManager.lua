@@ -81,6 +81,35 @@ function ThemeManager:RefreshCustomThemes()
     return list
 end
 
+function ThemeManager:GetCustomThemeEntries()
+    local entries = {}
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then return entries end
+    local names = self:RefreshCustomThemes()
+    local fallback = (self.Library and self.Library.Themes and self.Library.Themes.BuiltIn and self.Library.Themes.BuiltIn.Exium) or {}
+    for _, name in ipairs(names) do
+        local path = self:GetThemesPath() .. "/" .. name .. ".json"
+        local okRead, raw = pcall(readfile, path)
+        if okRead and type(raw) == "string" then
+            local okDec, data = pcall(HttpService.JSONDecode, HttpService, raw)
+            if okDec and type(data) == "table" then
+                local pal = {}
+                for fk, fv in pairs(fallback) do pal[fk] = fv end
+                pal.Name = name
+                for k, v in pairs(data) do
+                    if type(v) == "string" and v:sub(1, 1) == "#" then
+                        local c = hexToColor(v)
+                        if c then pal[k] = c end
+                    elseif type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
+                        pal[k] = v
+                    end
+                end
+                table.insert(entries, { Name = name, Palette = pal, IsCustom = true })
+            end
+        end
+    end
+    return entries
+end
+
 function ThemeManager:ApplyTheme(name)
     if not self.Library then return false end
     local ok = self.Library:SetTheme(name)
@@ -273,9 +302,14 @@ function ThemeManager:CreateThemeManager(groupbox)
 
     groupbox:AddDivider("Visual Theme Gallery")
 
+    local themeGrid = nil
     if groupbox.AddThemeGrid then
-        groupbox:AddThemeGrid({
+        themeGrid = groupbox:AddThemeGrid({
             Height = 205,
+            CustomThemes = self:GetCustomThemeEntries(),
+            Callback = function(themeName)
+                self:ApplyTheme(themeName)
+            end,
         })
     end
 
@@ -402,10 +436,25 @@ function ThemeManager:CreateThemeManager(groupbox)
         Max = 140,
         Rounding = 0,
         Suffix = "%",
+        Tooltip = "Drag to preview final window outline; release to apply scale cleanly",
     })
     scaleSlider:OnChanged(function(v)
-        lib:SetDPIScale(v / 100)
+        if scaleSlider._dragging then
+            if lib.ShowDPIScalePreview then
+                lib:ShowDPIScalePreview(v / 100)
+            end
+        else
+            lib:SetDPIScale(v / 100)
+        end
     end)
+    if scaleSlider.OnRelease then
+        scaleSlider:OnRelease(function(v)
+            if lib.HideDPIScalePreview then
+                lib:HideDPIScalePreview()
+            end
+            lib:SetDPIScale(v / 100)
+        end)
+    end
 
     local soundToggle = groupbox:AddToggle("ThemeManager_Sounds", {
         Text = "UI Click Sounds",
@@ -449,6 +498,13 @@ function ThemeManager:CreateThemeManager(groupbox)
         AllowNull = true,
     })
 
+    local function refreshCustomUI()
+        customList:SetValues(self:RefreshCustomThemes())
+        if themeGrid and themeGrid.Refresh then
+            themeGrid:Refresh(self:GetCustomThemeEntries())
+        end
+    end
+
     groupbox:AddButton("Save Custom", function()
         local name = customNameInput.Value
         if name == "" then
@@ -456,7 +512,7 @@ function ThemeManager:CreateThemeManager(groupbox)
             return
         end
         if self:SaveCustomTheme(name) then
-            customList:SetValues(self:RefreshCustomThemes())
+            refreshCustomUI()
             lib:Notify({ Title = "ThemeManager", Description = "Saved custom theme: " .. name, Type = "Success", Time = 3 })
         end
     end):AddButton("Load Custom", function()
@@ -467,7 +523,7 @@ function ThemeManager:CreateThemeManager(groupbox)
     end)
 
     groupbox:AddButton("Refresh List", function()
-        customList:SetValues(self:RefreshCustomThemes())
+        refreshCustomUI()
     end):AddButton({
         Text = "Delete Custom",
         Risky = true,
@@ -475,7 +531,7 @@ function ThemeManager:CreateThemeManager(groupbox)
         Func = function()
             local name = customList.Value
             if name and self:DeleteTheme(name) then
-                customList:SetValues(self:RefreshCustomThemes())
+                refreshCustomUI()
                 lib:Notify({ Title = "ThemeManager", Description = "Deleted theme: " .. name, Type = "Info", Time = 3 })
             end
         end,

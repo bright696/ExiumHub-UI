@@ -6933,10 +6933,15 @@ function Elements.Attach(target, containerFrame, ctx)
             Max = maxVal,
             Rounding = rounding,
             Holder = holder,
+            _dragging = false,
             _callbacks = {},
+            _releaseCallbacks = {},
         }
         if type(cfg.Callback) == "function" then
             table.insert(slider._callbacks, cfg.Callback)
+        end
+        if type(cfg.OnRelease) == "function" then
+            table.insert(slider._releaseCallbacks, cfg.OnRelease)
         end
 
         local function formatVal(v)
@@ -7003,6 +7008,20 @@ function Elements.Attach(target, containerFrame, ctx)
             return self
         end
 
+        function slider:OnRelease(fn)
+            if type(fn) == "function" then
+                table.insert(self._releaseCallbacks, fn)
+            end
+            return self
+        end
+        slider.OnReleased = slider.OnRelease
+
+        local function fireRelease()
+            for _, fn in ipairs(slider._releaseCallbacks) do
+                task.spawn(fn, slider.Value)
+            end
+        end
+
         local dragging = false
         local function updateFromX(xPos)
             local absX = track.AbsolutePosition.X
@@ -7015,6 +7034,7 @@ function Elements.Attach(target, containerFrame, ctx)
         trackBtn.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                 dragging = true
+                slider._dragging = true
                 updateFromX(inp.Position.X)
                 if thumb then Utility.Tween(thumb, 0.1, { Size = UDim2.fromOffset(14, 14) }) end
             end
@@ -7028,7 +7048,9 @@ function Elements.Attach(target, containerFrame, ctx)
         local endConn = UserInputService.InputEnded:Connect(function(inp)
             if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
                 dragging = false
+                slider._dragging = false
                 if thumb then Utility.Tween(thumb, 0.1, { Size = UDim2.fromOffset(12, 12) }) end
+                fireRelease()
             end
         end)
         lib._connMgr:Add(moveConn)
@@ -7041,6 +7063,7 @@ function Elements.Attach(target, containerFrame, ctx)
             local num = tonumber(valueBox.Text:match("[-%d%.]+"))
             if num then
                 slider:SetValue(num)
+                fireRelease()
             else
                 render(false)
             end
@@ -9997,7 +10020,7 @@ function Elements.Attach(target, containerFrame, ctx)
         return self:AddViewport(cfg)
     end
 
-    -- 24. ADD SORTABLE PRIORITY LIST (Reorder items up/down with live rank badges!)
+    -- 24. ADD SORTABLE PRIORITY LIST (True Smooth Animated Drag & Drop + Up/Down Controls!)
     function target:AddSortableList(idx, cfg)
         if type(idx) == "table" then
             cfg = idx
@@ -10007,6 +10030,11 @@ function Elements.Attach(target, containerFrame, ctx)
         local text = cfg.Text
         local hasLabel = (text ~= nil and tostring(text) ~= "")
         local initialValues = (type(cfg.Values) == "table") and table.clone(cfg.Values) or { "Priority 1", "Priority 2", "Priority 3" }
+
+        local PAD = 6
+        local ROW_H = 30
+        local GAP = 4
+        local STEP = ROW_H + GAP
 
         local holder = Utility.Create("Frame", {
             Name = "SortableList_" .. tostring(idx),
@@ -10033,17 +10061,15 @@ function Elements.Attach(target, containerFrame, ctx)
         end
 
         local listBox = Utility.Create("Frame", {
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.new(1, 0, 0, PAD * 2 + ROW_H),
+            ClipsDescendants = false,
             ZIndex = 11,
             Parent = holder,
         })
         Themes.Register(listBox, { BackgroundColor3 = "InputBackground" })
         Utility.Corner(listBox, 8)
-        local stroke = Utility.Stroke(listBox, Themes.GetColor("Border"), 1, 0.4)
-        Themes.Register(stroke, { Color = "Border" })
-        Utility.Padding(listBox, 6, 6, 6, 6)
-        Utility.ListLayout(listBox, 4)
+        local listStroke = Utility.Stroke(listBox, Themes.GetColor("Border"), 1, 0.4)
+        Themes.Register(listStroke, { Color = "Border" })
 
         local sortable = {
             Type = "SortableList",
@@ -10057,108 +10083,335 @@ function Elements.Attach(target, containerFrame, ctx)
             table.insert(sortable._callbacks, cfg.Callback)
         end
 
-        local renderRows
+        local entries = {}
+        local draggingEntry = nil
+        local dragStartMouseY = 0
+        local dragStartRowY = 0
+        local dragOrigIdx = 1
+
+        local function slotY(i)
+            return PAD + (i - 1) * STEP
+        end
+
+        local function syncValueFromEntries()
+            local out = {}
+            for i, e in ipairs(entries) do
+                out[i] = e.Name
+            end
+            sortable.Value = out
+        end
+
         local function fireChanged()
+            syncValueFromEntries()
             local snapshot = table.clone(sortable.Value)
             for _, fn in ipairs(sortable._callbacks) do
                 task.spawn(fn, snapshot)
             end
         end
 
-        renderRows = function()
+        local function setRowZ(entry, baseZ)
+            entry.Row.ZIndex = baseZ
+            entry.DragHit.ZIndex = baseZ + 1
+            if entry.GripIcon then entry.GripIcon.ZIndex = baseZ + 2 end
+            entry.RankLbl.ZIndex = baseZ + 2
+            entry.NameLbl.ZIndex = baseZ + 2
+            entry.UpBtn.ZIndex = baseZ + 3
+            if entry.UpIcon then entry.UpIcon.ZIndex = baseZ + 4 end
+            entry.DownBtn.ZIndex = baseZ + 3
+            if entry.DownIcon then entry.DownIcon.ZIndex = baseZ + 4 end
+        end
+
+        local function updateOrderBtnState(btn, icon, disabled)
+            btn.Active = not disabled
+            btn.BackgroundTransparency = disabled and 1 or 0.65
+            if icon then
+                icon.ImageColor3 = disabled and Themes.GetColor("TextDim") or Themes.GetColor("Text")
+                icon.ImageTransparency = disabled and 0.55 or 0
+            end
+        end
+
+        local function layoutSlots(animate, skipEntry)
+            local total = #entries
+            local boxH = PAD * 2 + math.max(total, 1) * ROW_H + math.max(total - 1, 0) * GAP
+            listBox.Size = UDim2.new(1, 0, 0, boxH)
+
+            for i, e in ipairs(entries) do
+                e.Index = i
+                local isFirst = (i == 1)
+                e.RankLbl.Text = "#" .. tostring(i)
+                e.RankLbl.BackgroundColor3 = isFirst and Themes.GetColor("Accent") or Themes.GetColor("SurfaceHover")
+                e.RankLbl.BackgroundTransparency = isFirst and 0.78 or 0.35
+                e.RankLbl.TextColor3 = isFirst and Themes.GetColor("Accent") or Themes.GetColor("TextMuted")
+
+                updateOrderBtnState(e.UpBtn, e.UpIcon, i <= 1)
+                updateOrderBtnState(e.DownBtn, e.DownIcon, i >= total)
+
+                if e ~= skipEntry then
+                    local targetPos = UDim2.new(0, PAD, 0, slotY(i))
+                    if animate then
+                        Utility.Tween(e.Row, 0.18, { Position = targetPos }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                    else
+                        e.Row.Position = targetPos
+                    end
+                end
+            end
+        end
+
+        local function findEntryIndex(entry)
+            for i, e in ipairs(entries) do
+                if e == entry then return i end
+            end
+            return nil
+        end
+
+        local function rebuildEntries()
+            draggingEntry = nil
             for _, child in ipairs(listBox:GetChildren()) do
                 if child:IsA("Frame") then child:Destroy() end
             end
-            local total = #sortable.Value
+            table.clear(entries)
+
             for i, itemName in ipairs(sortable.Value) do
                 local row = Utility.Create("Frame", {
-                    Size = UDim2.new(1, 0, 0, 28),
-                    LayoutOrder = i,
+                    Name = "SortableRow_" .. tostring(i),
+                    Size = UDim2.new(1, -(PAD * 2), 0, ROW_H),
+                    Position = UDim2.new(0, PAD, 0, slotY(i)),
                     ZIndex = 12,
                     Parent = listBox,
                 })
                 Themes.Register(row, { BackgroundColor3 = "SurfaceElevated" })
                 Utility.Corner(row, 6)
-                Utility.Stroke(row, Themes.GetColor("Border"), 1, 0.52)
+                local rowStroke = Utility.Stroke(row, Themes.GetColor("Border"), 1, 0.52)
+                Themes.Register(rowStroke, { Color = "Border" })
+
+                -- Full-row draggable handle (covers everything left of the up/down buttons)
+                local dragHit = Utility.Create("TextButton", {
+                    Size = UDim2.new(1, -54, 1, 0),
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    AutoButtonColor = false,
+                    ZIndex = 13,
+                    Parent = row,
+                })
+
+                -- Grip handle PNG icon
+                local gripIc = Icons.Create(row, "grip-vertical", 13, Themes.GetColor("TextDim"), 14)
+                if gripIc then
+                    gripIc.Position = UDim2.new(0, 6, 0.5, 0)
+                    gripIc.AnchorPoint = Vector2.new(0, 0.5)
+                    Themes.Register(gripIc, { ImageColor3 = "TextDim" })
+                end
 
                 -- Rank badge (#1, #2, ...)
-                local rankColor = (i == 1) and Themes.GetColor("Accent") or Themes.GetColor("SurfaceHover")
                 local rankBadge = Utility.Create("TextLabel", {
                     Size = UDim2.fromOffset(24, 18),
-                    Position = UDim2.new(0, 6, 0.5, 0),
+                    Position = UDim2.new(0, 22, 0.5, 0),
                     AnchorPoint = Vector2.new(0, 0.5),
-                    BackgroundColor3 = rankColor,
-                    BackgroundTransparency = (i == 1) and 0.78 or 0.35,
+                    BackgroundColor3 = Themes.GetColor("SurfaceHover"),
+                    BackgroundTransparency = 0.35,
                     Text = "#" .. tostring(i),
-                    TextColor3 = (i == 1) and Themes.GetColor("Accent") or Themes.GetColor("TextMuted"),
+                    TextColor3 = Themes.GetColor("TextMuted"),
                     Font = Themes.FontBold,
                     TextSize = 10,
-                    ZIndex = 13,
+                    ZIndex = 14,
                     Parent = row,
                 })
                 Utility.Corner(rankBadge, 5)
 
                 local nameLbl = Utility.Create("TextLabel", {
-                    Size = UDim2.new(1, -86, 1, 0),
-                    Position = UDim2.new(0, 36, 0, 0),
+                    Size = UDim2.new(1, -104, 1, 0),
+                    Position = UDim2.new(0, 52, 0, 0),
                     BackgroundTransparency = 1,
                     Text = tostring(itemName),
                     Font = Themes.Font,
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 13,
+                    ZIndex = 14,
                     Parent = row,
                 })
                 Themes.Register(nameLbl, { TextColor3 = "Text" })
 
-                -- Up / Down reorder buttons
-                local function makeOrderBtn(iconName, xOffset, disabled, onClick)
+                local function makeOrderBtn(iconName, xOffset)
                     local b = Utility.Create("TextButton", {
                         Size = UDim2.fromOffset(20, 20),
                         Position = UDim2.new(1, xOffset, 0.5, 0),
                         AnchorPoint = Vector2.new(1, 0.5),
-                        BackgroundTransparency = disabled and 1 or 0.65,
+                        BackgroundTransparency = 0.65,
                         Text = "",
                         AutoButtonColor = false,
-                        ZIndex = 13,
+                        ZIndex = 15,
                         Parent = row,
                     })
                     Themes.Register(b, { BackgroundColor3 = "SurfaceHover" })
                     Utility.Corner(b, 5)
-                    local ic = Icons.Create(b, iconName, 11, disabled and Themes.GetColor("TextDim") or Themes.GetColor("Text"), 14)
+                    local ic = Icons.Create(b, iconName, 11, Themes.GetColor("Text"), 16)
                     if ic then
                         ic.Position = UDim2.fromScale(0.5, 0.5)
                         ic.AnchorPoint = Vector2.new(0.5, 0.5)
-                        ic.ImageTransparency = disabled and 0.55 or 0
                     end
-                    if not disabled then
-                        b.MouseEnter:Connect(function() Utility.Tween(b, 0.1, { BackgroundTransparency = 0.15 }) end)
-                        b.MouseLeave:Connect(function() Utility.Tween(b, 0.1, { BackgroundTransparency = 0.65 }) end)
-                        b.MouseButton1Click:Connect(function()
-                            Utility.PlaySound("Click")
-                            onClick()
-                        end)
-                    end
+                    b.MouseEnter:Connect(function()
+                        if b.Active then Utility.Tween(b, 0.1, { BackgroundTransparency = 0.15 }) end
+                    end)
+                    b.MouseLeave:Connect(function()
+                        if b.Active then Utility.Tween(b, 0.1, { BackgroundTransparency = 0.65 }) end
+                    end)
+                    return b, ic
                 end
 
-                makeOrderBtn("chevron-up", -28, i <= 1, function()
-                    sortable.Value[i], sortable.Value[i - 1] = sortable.Value[i - 1], sortable.Value[i]
-                    renderRows()
-                    fireChanged()
+                local upBtn, upIc = makeOrderBtn("chevron-up", -28)
+                local downBtn, downIc = makeOrderBtn("chevron-down", -5)
+
+                local entry = {
+                    Name = tostring(itemName),
+                    Index = i,
+                    Row = row,
+                    Stroke = rowStroke,
+                    DragHit = dragHit,
+                    GripIcon = gripIc,
+                    RankLbl = rankBadge,
+                    NameLbl = nameLbl,
+                    UpBtn = upBtn,
+                    UpIcon = upIc,
+                    DownBtn = downBtn,
+                    DownIcon = downIc,
+                }
+                table.insert(entries, entry)
+
+                -- Hover highlight on draggable handle
+                dragHit.MouseEnter:Connect(function()
+                    if draggingEntry == nil then
+                        Utility.Tween(row, 0.12, { BackgroundColor3 = Themes.GetColor("SurfaceHover") })
+                        if gripIc then Utility.Tween(gripIc, 0.12, { ImageColor3 = Themes.GetColor("Accent") }) end
+                    end
                 end)
-                makeOrderBtn("chevron-down", -5, i >= total, function()
-                    sortable.Value[i], sortable.Value[i + 1] = sortable.Value[i + 1], sortable.Value[i]
-                    renderRows()
-                    fireChanged()
+                dragHit.MouseLeave:Connect(function()
+                    if draggingEntry ~= entry then
+                        Utility.Tween(row, 0.12, { BackgroundColor3 = Themes.GetColor("SurfaceElevated") })
+                        if gripIc then Utility.Tween(gripIc, 0.12, { ImageColor3 = Themes.GetColor("TextDim") }) end
+                    end
+                end)
+
+                -- Begin smooth drag-and-drop reorder
+                dragHit.InputBegan:Connect(function(inp)
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                        if #entries < 2 then return end
+                        draggingEntry = entry
+                        dragStartMouseY = inp.Position.Y
+                        dragStartRowY = row.Position.Y.Offset
+                        dragOrigIdx = findEntryIndex(entry) or 1
+
+                        setRowZ(entry, 28)
+                        Utility.Tween(row, 0.12, { BackgroundColor3 = Themes.GetColor("SurfaceHover") })
+                        Utility.Tween(rowStroke, 0.12, { Color = Themes.GetColor("Accent"), Transparency = 0.05, Thickness = 1.6 })
+                        if gripIc then Utility.Tween(gripIc, 0.12, { ImageColor3 = Themes.GetColor("Accent") }) end
+                    end
+                end)
+
+                -- Animated Up / Down button swaps
+                upBtn.MouseButton1Click:Connect(function()
+                    local cur = findEntryIndex(entry)
+                    if cur and cur > 1 then
+                        Utility.PlaySound("Click")
+                        entries[cur], entries[cur - 1] = entries[cur - 1], entries[cur]
+                        layoutSlots(true)
+                        fireChanged()
+                    end
+                end)
+                downBtn.MouseButton1Click:Connect(function()
+                    local cur = findEntryIndex(entry)
+                    if cur and cur < #entries then
+                        Utility.PlaySound("Click")
+                        entries[cur], entries[cur + 1] = entries[cur + 1], entries[cur]
+                        layoutSlots(true)
+                        fireChanged()
+                    end
                 end)
             end
+
+            layoutSlots(false)
         end
+
+        -- Global drag tracking & animated slot displacement
+        local dragMoveConn = UserInputService.InputChanged:Connect(function(inp)
+            if not draggingEntry then return end
+            if inp.UserInputType ~= Enum.UserInputType.MouseMovement and inp.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            if not draggingEntry.Row or not draggingEntry.Row.Parent then
+                draggingEntry = nil
+                return
+            end
+
+            local dpi = math.max(lib._dpiScale or 1, 0.25)
+            local maxY = slotY(#entries)
+            local rawY = dragStartRowY + (inp.Position.Y - dragStartMouseY) / dpi
+            local clampedY = math.clamp(rawY, PAD - 3, maxY + 3)
+            draggingEntry.Row.Position = UDim2.new(0, PAD, 0, clampedY)
+
+            local curIdx = findEntryIndex(draggingEntry)
+            if not curIdx then return end
+            local midY = clampedY + ROW_H * 0.5
+            local targetIdx = math.clamp(math.floor((midY - PAD) / STEP) + 1, 1, #entries)
+
+            if targetIdx ~= curIdx then
+                table.remove(entries, curIdx)
+                table.insert(entries, targetIdx, draggingEntry)
+                syncValueFromEntries()
+                layoutSlots(true, draggingEntry)
+                Utility.PlaySound("Hover")
+            end
+        end)
+
+        local dragEndConn = UserInputService.InputEnded:Connect(function(inp)
+            if not draggingEntry then return end
+            if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            local finished = draggingEntry
+            draggingEntry = nil
+
+            local finalIdx = findEntryIndex(finished) or 1
+            if finished.Row and finished.Row.Parent then
+                Utility.Tween(finished.Row, 0.18, {
+                    Position = UDim2.new(0, PAD, 0, slotY(finalIdx)),
+                    BackgroundColor3 = Themes.GetColor("SurfaceElevated"),
+                }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                Utility.Tween(finished.Stroke, 0.16, {
+                    Color = Themes.GetColor("Border"),
+                    Transparency = 0.52,
+                    Thickness = 1,
+                })
+                if finished.GripIcon then
+                    Utility.Tween(finished.GripIcon, 0.16, { ImageColor3 = Themes.GetColor("TextDim") })
+                end
+                task.delay(0.19, function()
+                    if finished.Row and finished.Row.Parent and draggingEntry ~= finished then
+                        setRowZ(finished, 12)
+                    end
+                end)
+            end
+
+            layoutSlots(true)
+            if finalIdx ~= dragOrigIdx then
+                Utility.PlaySound("Click")
+                fireChanged()
+            end
+        end)
+        lib._connMgr:Add(dragMoveConn)
+        lib._connMgr:Add(dragEndConn)
+
+        Themes.RegisterCallback(function()
+            if listBox and listBox.Parent and draggingEntry == nil then
+                layoutSlots(false)
+            end
+        end)
 
         function sortable:SetValue(newList, silent)
             if type(newList) ~= "table" then return end
             self.Value = table.clone(newList)
-            renderRows()
+            rebuildEntries()
             if not silent then fireChanged() end
         end
 
@@ -10167,13 +10420,14 @@ function Elements.Attach(target, containerFrame, ctx)
             return self
         end
 
-        renderRows()
+        rebuildEntries()
+        if cfg.Tooltip and lib._tooltip then lib._tooltip:Bind(holder, cfg.Tooltip) end
         registerSearchable(ctx, holder, text or idx)
         if idx and not ctx.IsFavorites then lib.Options[idx] = sortable end
         return sortable
     end
 
-    -- 25. ADD VISUAL THEME PALETTE GRID (2-Column Live Swatch Cards for All 21 Themes!)
+    -- 25. ADD VISUAL THEME PALETTE GRID (2-Column Live Swatch Cards for Built-In + Custom Themes!)
     function target:AddThemeGrid(cfg)
         cfg = cfg or {}
         local gridH = tonumber(cfg.Height) or 210
@@ -10212,106 +10466,150 @@ function Elements.Attach(target, containerFrame, ctx)
         })
 
         local cardRefs = {}
-        local names = Themes.GetNames()
 
         local function syncActiveBorder()
             local activeName = Themes.CurrentName
             for tName, info in pairs(cardRefs) do
-                local isAct = (tName == activeName)
-                info.Stroke.Color = isAct and info.Accent or info.Border
-                info.Stroke.Thickness = isAct and 1.8 or 1
-                info.Stroke.Transparency = isAct and 0.02 or 0.45
+                if info.Stroke and info.Stroke.Parent then
+                    local isAct = (tName == activeName)
+                    info.Stroke.Color = isAct and info.Accent or info.Border
+                    info.Stroke.Thickness = isAct and 1.8 or 1
+                    info.Stroke.Transparency = isAct and 0.02 or 0.45
+                end
             end
         end
 
-        for i, themeName in ipairs(names) do
-            local pal = Themes.BuiltIn[themeName]
-            if pal then
-                local tile = Utility.Create("TextButton", {
-                    Name = "ThemeCard_" .. themeName,
-                    BackgroundColor3 = pal.Background,
-                    Text = "",
-                    AutoButtonColor = false,
-                    LayoutOrder = i,
-                    ClipsDescendants = true,
-                    ZIndex = 12,
-                    Parent = scroll,
-                })
-                Utility.Corner(tile, 7)
-                local st = Utility.Stroke(tile, pal.Border, 1, 0.45)
+        local function createTile(themeName, pal, order, isCustom)
+            local bgCol = pal.Background or Color3.fromRGB(11, 15, 25)
+            local surfCol = pal.SurfaceElevated or pal.Surface or Color3.fromRGB(22, 30, 48)
+            local accCol = pal.Accent or Color3.fromRGB(99, 102, 241)
+            local acc2Col = pal.AccentSecondary or accCol
+            local borderCol = pal.Border or Color3.fromRGB(45, 58, 85)
+            local textCol = pal.Text or Color3.fromRGB(241, 245, 249)
 
-                -- Top mini surface strip
-                local strip = Utility.Create("Frame", {
-                    Size = UDim2.new(1, 0, 0, 18),
-                    BackgroundColor3 = pal.SurfaceElevated,
-                    BorderSizePixel = 0,
-                    ZIndex = 13,
-                    Parent = tile,
-                })
+            local tile = Utility.Create("TextButton", {
+                Name = "ThemeCard_" .. tostring(themeName),
+                BackgroundColor3 = bgCol,
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = order,
+                ClipsDescendants = true,
+                ZIndex = 12,
+                Parent = scroll,
+            })
+            Utility.Corner(tile, 7)
+            local st = Utility.Stroke(tile, borderCol, 1, 0.45)
 
-                -- 3 color swatch dots (Accent, AccentSecondary, Text)
-                local dotColors = { pal.Accent, pal.AccentSecondary, pal.Text }
-                for dIdx, dCol in ipairs(dotColors) do
-                    local d = Utility.Create("Frame", {
-                        Size = UDim2.fromOffset(8, 8),
-                        Position = UDim2.new(0, 6 + (dIdx - 1) * 11, 0.5, 0),
-                        AnchorPoint = Vector2.new(0, 0.5),
-                        BackgroundColor3 = dCol,
-                        ZIndex = 14,
-                        Parent = strip,
-                    })
-                    Utility.Corner(d, 4)
-                end
+            -- Top mini surface strip
+            local strip = Utility.Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 18),
+                BackgroundColor3 = surfCol,
+                BorderSizePixel = 0,
+                ZIndex = 13,
+                Parent = tile,
+            })
 
-                if pal.Glass then
-                    local glBadge = Utility.Create("TextLabel", {
-                        Size = UDim2.fromOffset(34, 12),
-                        Position = UDim2.new(1, -5, 0.5, 0),
-                        AnchorPoint = Vector2.new(1, 0.5),
-                        BackgroundColor3 = pal.Accent,
-                        BackgroundTransparency = 0.72,
-                        Text = "GLASS",
-                        TextColor3 = pal.Text,
-                        Font = Themes.FontBold,
-                        TextSize = 7,
-                        ZIndex = 14,
-                        Parent = strip,
-                    })
-                    Utility.Corner(glBadge, 3)
-                end
-
-                Utility.Create("TextLabel", {
-                    Size = UDim2.new(1, -12, 0, 22),
-                    Position = UDim2.new(0, 6, 0, 23),
-                    BackgroundTransparency = 1,
-                    Text = themeName,
-                    TextColor3 = pal.Text,
-                    Font = Themes.FontBold,
-                    TextSize = 10,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
+            -- 3 color swatch dots (Accent, AccentSecondary, Text)
+            local dotColors = { accCol, acc2Col, textCol }
+            for dIdx, dCol in ipairs(dotColors) do
+                local d = Utility.Create("Frame", {
+                    Size = UDim2.fromOffset(8, 8),
+                    Position = UDim2.new(0, 6 + (dIdx - 1) * 11, 0.5, 0),
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundColor3 = dCol,
                     ZIndex = 14,
-                    Parent = tile,
+                    Parent = strip,
                 })
-
-                cardRefs[themeName] = { Stroke = st, Accent = pal.Accent, Border = pal.Border }
-
-                tile.MouseButton1Click:Connect(function()
-                    Utility.PlaySound("Click")
-                    lib:SetTheme(themeName)
-                    if type(onSelect) == "function" then
-                        task.spawn(onSelect, themeName)
-                    end
-                end)
+                Utility.Corner(d, 4)
             end
+
+            local badgeText = isCustom and "CUSTOM" or (pal.Glass and "GLASS" or nil)
+            if badgeText then
+                local bLbl = Utility.Create("TextLabel", {
+                    Size = UDim2.fromOffset(isCustom and 40 or 34, 12),
+                    Position = UDim2.new(1, -5, 0.5, 0),
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    BackgroundColor3 = accCol,
+                    BackgroundTransparency = isCustom and 0.65 or 0.72,
+                    Text = badgeText,
+                    TextColor3 = textCol,
+                    Font = Themes.FontBold,
+                    TextSize = 7,
+                    ZIndex = 14,
+                    Parent = strip,
+                })
+                Utility.Corner(bLbl, 3)
+            end
+
+            Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -12, 0, 22),
+                Position = UDim2.new(0, 6, 0, 23),
+                BackgroundTransparency = 1,
+                Text = tostring(themeName),
+                TextColor3 = textCol,
+                Font = Themes.FontBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 14,
+                Parent = tile,
+            })
+
+            cardRefs[themeName] = { Stroke = st, Accent = accCol, Border = borderCol }
+
+            tile.MouseButton1Click:Connect(function()
+                Utility.PlaySound("Click")
+                if type(onSelect) == "function" then
+                    task.spawn(onSelect, themeName, isCustom == true)
+                elseif isCustom then
+                    lib:SetTheme(pal)
+                else
+                    lib:SetTheme(themeName)
+                end
+            end)
+        end
+
+        local function rebuildGrid(customEntries)
+            for _, child in ipairs(scroll:GetChildren()) do
+                if child:IsA("TextButton") then child:Destroy() end
+            end
+            table.clear(cardRefs)
+
+            local order = 0
+            -- 1) Render user Custom Themes first or right after built-ins? Put Custom Themes at the TOP so users immediately see their own creations!
+            if type(customEntries) == "table" then
+                for _, item in ipairs(customEntries) do
+                    if type(item) == "table" and item.Name and type(item.Palette) == "table" then
+                        order += 1
+                        createTile(item.Name, item.Palette, order, true)
+                    end
+                end
+            end
+
+            -- 2) Render all 21 Built-In Themes
+            local names = Themes.GetNames()
+            for _, themeName in ipairs(names) do
+                local pal = Themes.BuiltIn[themeName]
+                if pal then
+                    order += 1
+                    createTile(themeName, pal, order, false)
+                end
+            end
+
+            syncActiveBorder()
         end
 
         Themes.OnThemeChanged:Connect(function()
             if wrap and wrap.Parent then syncActiveBorder() end
         end)
-        syncActiveBorder()
+        rebuildGrid(cfg.CustomThemes)
 
-        return { Holder = wrap }
+        local gridObj = { Holder = wrap }
+        function gridObj:Refresh(customEntries)
+            rebuildGrid(customEntries)
+            return self
+        end
+        return gridObj
     end
 end
 
@@ -10354,7 +10652,7 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         BackgroundColor3 = "SurfaceElevated",
         BackgroundTransparency = function(cur)
             if cur.Glass then return cur.CardTransparency or 0.28 end
-            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.34 end
             return cur.CardTransparency or 0
         end,
     })
@@ -10604,7 +10902,7 @@ local function createTabbox(parentColumn, title, ctx)
         BackgroundColor3 = "SurfaceElevated",
         BackgroundTransparency = function(cur)
             if cur.Glass then return cur.CardTransparency or 0.28 end
-            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.34 end
             return cur.CardTransparency or 0
         end,
     })
@@ -10817,10 +11115,12 @@ function Containers.CreateWindow(library, opts)
     local bgImage = Utility.Create("ImageLabel", {
         Name = "ExiumBackgroundImage",
         Size = UDim2.fromScale(1, 1),
+        Position = UDim2.fromScale(0, 0),
         BackgroundTransparency = 1,
+        BorderSizePixel = 0,
         Image = "",
         ImageTransparency = 0.72,
-        ScaleType = Enum.ScaleType.Crop,
+        ScaleType = Enum.ScaleType.Stretch,
         Visible = false,
         ZIndex = 2,
         Parent = main,
@@ -10930,7 +11230,10 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(header, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.32 or (hasBgImage and 0.24 or 0) end,
+        BackgroundTransparency = function(cur)
+            if hasBgImage then return 1 end
+            return cur.Glass and 0.32 or 0
+        end,
     })
     Utility.Corner(header, 14)
 
@@ -11143,7 +11446,10 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(sidebar, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.35 or (hasBgImage and 0.24 or 0) end,
+        BackgroundTransparency = function(cur)
+            if hasBgImage then return 1 end
+            return cur.Glass and 0.35 or 0
+        end,
     })
     Utility.Corner(sidebar, 14)
 
@@ -12884,10 +13190,171 @@ function Library:UpdateColorsUsingRegistry()
     Themes.Refresh()
 end
 
+-- Ghost Wireframe Preview Overlay for live UI Scale Slider dragging
+local scaleGhost = nil
+local scaleGhostStroke = nil
+local scaleGhostHeader = nil
+local scaleGhostSide = nil
+local scaleGhostBadge = nil
+local scaleGhostTitle = nil
+local scaleGhostSub = nil
+
+local function ensureScaleGhost()
+    if scaleGhost and scaleGhost.Parent then return scaleGhost end
+    scaleGhost = Utility.Create("Frame", {
+        Name = "ExiumDPIScalePreview",
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.88,
+        Visible = false,
+        ClipsDescendants = true,
+        ZIndex = 240,
+        Parent = screenGui,
+    })
+    Utility.Corner(scaleGhost, 14)
+    scaleGhostStroke = Utility.Stroke(scaleGhost, Themes.GetColor("Accent"), 2, 0.12)
+
+    -- Header wireframe divider line
+    scaleGhostHeader = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.42,
+        BorderSizePixel = 0,
+        ZIndex = 241,
+        Parent = scaleGhost,
+    })
+
+    -- Sidebar wireframe divider line
+    scaleGhostSide = Utility.Create("Frame", {
+        Size = UDim2.new(0, 1, 1, -50),
+        Position = UDim2.new(0, 178, 0, 50),
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.42,
+        BorderSizePixel = 0,
+        ZIndex = 241,
+        Parent = scaleGhost,
+    })
+
+    -- Centered preview info badge
+    scaleGhostBadge = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(220, 48),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Themes.GetColor("Surface"),
+        BackgroundTransparency = 0.08,
+        ZIndex = 242,
+        Parent = scaleGhost,
+    })
+    Utility.Corner(scaleGhostBadge, 10)
+    Utility.Stroke(scaleGhostBadge, Themes.GetColor("Accent"), 1.2, 0.25)
+
+    scaleGhostTitle = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 20),
+        Position = UDim2.new(0, 8, 0, 6),
+        BackgroundTransparency = 1,
+        Text = "UI Scale: 100%",
+        TextColor3 = Themes.GetColor("Text"),
+        Font = Themes.FontBold,
+        TextSize = 13,
+        ZIndex = 243,
+        Parent = scaleGhostBadge,
+    })
+    scaleGhostSub = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 16),
+        Position = UDim2.new(0, 8, 0, 26),
+        BackgroundTransparency = 1,
+        Text = "Release slider to apply",
+        TextColor3 = Themes.GetColor("TextMuted"),
+        Font = Themes.Font,
+        TextSize = 10,
+        ZIndex = 243,
+        Parent = scaleGhostBadge,
+    })
+    return scaleGhost
+end
+
+function Library:ShowDPIScalePreview(targetScale)
+    local tgt = math.clamp(tonumber(targetScale) or 1, 0.7, 1.5)
+    local curScale = math.max(self._dpiScale or 1, 0.1)
+    local win = nil
+    for _, w in ipairs(self._windows) do
+        if w and w.Frame and w.Frame.Parent and w.Frame.Visible then
+            win = w
+            break
+        end
+    end
+    if not win then return end
+
+    local ghost = ensureScaleGhost()
+    local main = win.Frame
+    local ratio = tgt / curScale
+
+    -- Exact screen-space projection of the window's final position & size under the new UIScale
+    local baseW = main.Size.X.Offset
+    local baseH = main.Size.Y.Offset
+    local baseX = main.Position.X.Offset
+    local baseY = main.Position.Y.Offset
+
+    -- Keep ghost aligned to where the window will actually sit after scaling
+    local vp = Utility.GetViewportSize()
+    local finalW = baseW * tgt
+    local finalH = baseH * tgt
+    local finalX = math.clamp(baseX * tgt, 6, math.max(6, vp.X - finalW - 6))
+    local finalY = math.clamp(baseY * tgt, 6, math.max(6, vp.Y - finalH - 6))
+
+    local acc = Themes.GetColor("Accent")
+    ghost.BackgroundColor3 = acc
+    if scaleGhostStroke then scaleGhostStroke.Color = acc end
+    if scaleGhostHeader then
+        scaleGhostHeader.BackgroundColor3 = acc
+        scaleGhostHeader.Position = UDim2.new(0, 0, 0, math.floor(50 * ratio))
+    end
+    if scaleGhostSide then
+        scaleGhostSide.BackgroundColor3 = acc
+        scaleGhostSide.Position = UDim2.new(0, math.floor(178 * ratio), 0, math.floor(50 * ratio))
+        scaleGhostSide.Size = UDim2.new(0, 1, 1, -math.floor(50 * ratio))
+    end
+    if scaleGhostBadge then scaleGhostBadge.BackgroundColor3 = Themes.GetColor("Surface") end
+    if scaleGhostTitle then
+        scaleGhostTitle.TextColor3 = Themes.GetColor("Text")
+        scaleGhostTitle.Text = string.format("UI Scale: %d%%  (%d × %d)", math.floor(tgt * 100 + 0.5), math.floor(finalW + 0.5), math.floor(finalH + 0.5))
+    end
+    if scaleGhostSub then
+        scaleGhostSub.TextColor3 = Themes.GetColor("TextMuted")
+        scaleGhostSub.Text = (Locale.Current == "TR") and "Uygulamak icin kaydiriciyi birak" or "Release slider to apply"
+    end
+
+    ghost.Position = UDim2.fromOffset(math.floor(finalX / curScale + 0.5), math.floor(finalY / curScale + 0.5))
+    ghost.Size = UDim2.fromOffset(math.floor(finalW / curScale + 0.5), math.floor(finalH / curScale + 0.5))
+    ghost.Visible = true
+end
+
+function Library:HideDPIScalePreview()
+    if scaleGhost and scaleGhost.Parent then
+        scaleGhost.Visible = false
+    end
+end
+
 function Library:SetDPIScale(scale)
     local s = math.clamp(tonumber(scale) or 1, 0.7, 1.5)
     self._dpiScale = s
     dpiScaler.Scale = s
+    self:HideDPIScalePreview()
+
+    -- Keep windows safely clamped within the viewport at the new scale
+    local vp = Utility.GetViewportSize()
+    for _, w in ipairs(self._windows) do
+        if w and w.Frame and w.Frame.Parent then
+            local m = w.Frame
+            local finalW = m.Size.X.Offset * s
+            local finalH = m.Size.Y.Offset * s
+            local curX = m.Position.X.Offset * s
+            local curY = m.Position.Y.Offset * s
+            local clampedX = math.clamp(curX, 6, math.max(6, vp.X - finalW - 6))
+            local clampedY = math.clamp(curY, 6, math.max(6, vp.Y - finalH - 6))
+            m.Position = UDim2.fromOffset(math.floor(clampedX / s + 0.5), math.floor(clampedY / s + 0.5))
+        end
+    end
 end
 
 function Library:SetSoundEnabled(enabled)

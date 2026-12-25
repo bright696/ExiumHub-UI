@@ -237,10 +237,171 @@ function Library:UpdateColorsUsingRegistry()
     Themes.Refresh()
 end
 
+-- Ghost Wireframe Preview Overlay for live UI Scale Slider dragging
+local scaleGhost = nil
+local scaleGhostStroke = nil
+local scaleGhostHeader = nil
+local scaleGhostSide = nil
+local scaleGhostBadge = nil
+local scaleGhostTitle = nil
+local scaleGhostSub = nil
+
+local function ensureScaleGhost()
+    if scaleGhost and scaleGhost.Parent then return scaleGhost end
+    scaleGhost = Utility.Create("Frame", {
+        Name = "ExiumDPIScalePreview",
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.88,
+        Visible = false,
+        ClipsDescendants = true,
+        ZIndex = 240,
+        Parent = screenGui,
+    })
+    Utility.Corner(scaleGhost, 14)
+    scaleGhostStroke = Utility.Stroke(scaleGhost, Themes.GetColor("Accent"), 2, 0.12)
+
+    -- Header wireframe divider line
+    scaleGhostHeader = Utility.Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.42,
+        BorderSizePixel = 0,
+        ZIndex = 241,
+        Parent = scaleGhost,
+    })
+
+    -- Sidebar wireframe divider line
+    scaleGhostSide = Utility.Create("Frame", {
+        Size = UDim2.new(0, 1, 1, -50),
+        Position = UDim2.new(0, 178, 0, 50),
+        BackgroundColor3 = Themes.GetColor("Accent"),
+        BackgroundTransparency = 0.42,
+        BorderSizePixel = 0,
+        ZIndex = 241,
+        Parent = scaleGhost,
+    })
+
+    -- Centered preview info badge
+    scaleGhostBadge = Utility.Create("Frame", {
+        Size = UDim2.fromOffset(220, 48),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Themes.GetColor("Surface"),
+        BackgroundTransparency = 0.08,
+        ZIndex = 242,
+        Parent = scaleGhost,
+    })
+    Utility.Corner(scaleGhostBadge, 10)
+    Utility.Stroke(scaleGhostBadge, Themes.GetColor("Accent"), 1.2, 0.25)
+
+    scaleGhostTitle = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 20),
+        Position = UDim2.new(0, 8, 0, 6),
+        BackgroundTransparency = 1,
+        Text = "UI Scale: 100%",
+        TextColor3 = Themes.GetColor("Text"),
+        Font = Themes.FontBold,
+        TextSize = 13,
+        ZIndex = 243,
+        Parent = scaleGhostBadge,
+    })
+    scaleGhostSub = Utility.Create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 16),
+        Position = UDim2.new(0, 8, 0, 26),
+        BackgroundTransparency = 1,
+        Text = "Release slider to apply",
+        TextColor3 = Themes.GetColor("TextMuted"),
+        Font = Themes.Font,
+        TextSize = 10,
+        ZIndex = 243,
+        Parent = scaleGhostBadge,
+    })
+    return scaleGhost
+end
+
+function Library:ShowDPIScalePreview(targetScale)
+    local tgt = math.clamp(tonumber(targetScale) or 1, 0.7, 1.5)
+    local curScale = math.max(self._dpiScale or 1, 0.1)
+    local win = nil
+    for _, w in ipairs(self._windows) do
+        if w and w.Frame and w.Frame.Parent and w.Frame.Visible then
+            win = w
+            break
+        end
+    end
+    if not win then return end
+
+    local ghost = ensureScaleGhost()
+    local main = win.Frame
+    local ratio = tgt / curScale
+
+    -- Exact screen-space projection of the window's final position & size under the new UIScale
+    local baseW = main.Size.X.Offset
+    local baseH = main.Size.Y.Offset
+    local baseX = main.Position.X.Offset
+    local baseY = main.Position.Y.Offset
+
+    -- Keep ghost aligned to where the window will actually sit after scaling
+    local vp = Utility.GetViewportSize()
+    local finalW = baseW * tgt
+    local finalH = baseH * tgt
+    local finalX = math.clamp(baseX * tgt, 6, math.max(6, vp.X - finalW - 6))
+    local finalY = math.clamp(baseY * tgt, 6, math.max(6, vp.Y - finalH - 6))
+
+    local acc = Themes.GetColor("Accent")
+    ghost.BackgroundColor3 = acc
+    if scaleGhostStroke then scaleGhostStroke.Color = acc end
+    if scaleGhostHeader then
+        scaleGhostHeader.BackgroundColor3 = acc
+        scaleGhostHeader.Position = UDim2.new(0, 0, 0, math.floor(50 * ratio))
+    end
+    if scaleGhostSide then
+        scaleGhostSide.BackgroundColor3 = acc
+        scaleGhostSide.Position = UDim2.new(0, math.floor(178 * ratio), 0, math.floor(50 * ratio))
+        scaleGhostSide.Size = UDim2.new(0, 1, 1, -math.floor(50 * ratio))
+    end
+    if scaleGhostBadge then scaleGhostBadge.BackgroundColor3 = Themes.GetColor("Surface") end
+    if scaleGhostTitle then
+        scaleGhostTitle.TextColor3 = Themes.GetColor("Text")
+        scaleGhostTitle.Text = string.format("UI Scale: %d%%  (%d × %d)", math.floor(tgt * 100 + 0.5), math.floor(finalW + 0.5), math.floor(finalH + 0.5))
+    end
+    if scaleGhostSub then
+        scaleGhostSub.TextColor3 = Themes.GetColor("TextMuted")
+        scaleGhostSub.Text = (Locale.Current == "TR") and "Uygulamak icin kaydiriciyi birak" or "Release slider to apply"
+    end
+
+    ghost.Position = UDim2.fromOffset(math.floor(finalX / curScale + 0.5), math.floor(finalY / curScale + 0.5))
+    ghost.Size = UDim2.fromOffset(math.floor(finalW / curScale + 0.5), math.floor(finalH / curScale + 0.5))
+    ghost.Visible = true
+end
+
+function Library:HideDPIScalePreview()
+    if scaleGhost and scaleGhost.Parent then
+        scaleGhost.Visible = false
+    end
+end
+
 function Library:SetDPIScale(scale)
     local s = math.clamp(tonumber(scale) or 1, 0.7, 1.5)
     self._dpiScale = s
     dpiScaler.Scale = s
+    self:HideDPIScalePreview()
+
+    -- Keep windows safely clamped within the viewport at the new scale
+    local vp = Utility.GetViewportSize()
+    for _, w in ipairs(self._windows) do
+        if w and w.Frame and w.Frame.Parent then
+            local m = w.Frame
+            local finalW = m.Size.X.Offset * s
+            local finalH = m.Size.Y.Offset * s
+            local curX = m.Position.X.Offset * s
+            local curY = m.Position.Y.Offset * s
+            local clampedX = math.clamp(curX, 6, math.max(6, vp.X - finalW - 6))
+            local clampedY = math.clamp(curY, 6, math.max(6, vp.Y - finalH - 6))
+            m.Position = UDim2.fromOffset(math.floor(clampedX / s + 0.5), math.floor(clampedY / s + 0.5))
+        end
+    end
 end
 
 function Library:SetSoundEnabled(enabled)
