@@ -191,10 +191,68 @@ function ThemeManager:_syncPickers()
     end
 end
 
+function ThemeManager:ExportThemeCode()
+    if not self.Library then return nil end
+    local cur = self.Library.Themes.Current
+    local payload = {
+        Name = tostring(self.Library.Themes.CurrentName or cur.Name or "Custom"),
+    }
+    local keys = {
+        "Background", "Surface", "SurfaceElevated", "SurfaceHover", "InputBackground",
+        "Accent", "AccentHover", "AccentSecondary", "Border", "BorderStrong",
+        "Text", "TextMuted", "TextDim", "Success", "Warning", "Danger", "Info",
+        "Glass", "WindowTransparency", "CardTransparency",
+    }
+    for _, k in ipairs(keys) do
+        local v = cur[k]
+        if typeof(v) == "Color3" then
+            payload[k] = colorToHex(v)
+        elseif type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
+            payload[k] = v
+        end
+    end
+    local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+    if not ok or type(encoded) ~= "string" then return nil end
+    return "EXIUM-THEME:" .. encoded
+end
+
+function ThemeManager:ImportThemeCode(rawCode)
+    if not self.Library then return false, "Library not initialized" end
+    local str = tostring(rawCode or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if str == "" then return false, "Theme code is empty" end
+    if str:sub(1, 12) == "EXIUM-THEME:" then
+        str = str:sub(13)
+    end
+    local ok, data = pcall(HttpService.JSONDecode, HttpService, str)
+    if not ok or type(data) ~= "table" then
+        return false, "Invalid ExiumHub theme code"
+    end
+    local tbl = { Name = tostring(data.Name or "Imported Theme") }
+    local colorCount = 0
+    for k, v in pairs(data) do
+        if type(v) == "string" and v:sub(1, 1) == "#" then
+            local c = hexToColor(v)
+            if c then
+                tbl[k] = c
+                colorCount += 1
+            end
+        elseif type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
+            tbl[k] = v
+        end
+    end
+    if colorCount == 0 then
+        return false, "No valid theme colors found in code"
+    end
+    self.Library:SetTheme(tbl)
+    self:_syncPickers()
+    return true, tbl.Name
+end
+
 function ThemeManager:CreateThemeManager(groupbox)
     assert(self.Library, "ThemeManager:SetLibrary(Library) must be called first.")
     local lib = self.Library
     local cur = lib.Themes.Current
+    local uiState = lib.UIState
 
     local function bindColor(idx, label, token, defaultCol)
         local picker = groupbox:AddLabel(label):AddColorPicker(idx, {
@@ -213,7 +271,13 @@ function ThemeManager:CreateThemeManager(groupbox)
     bindColor("OutlineColor", "Border / Outline Color", "Border", cur.Border)
     bindColor("FontColor", "Text Color", "Text", cur.Text)
 
-    groupbox:AddDivider("Presets & Effects")
+    groupbox:AddDivider("Visual Theme Gallery")
+
+    if groupbox.AddThemeGrid then
+        groupbox:AddThemeGrid({
+            Height = 205,
+        })
+    end
 
     local themeNames = lib.Themes.GetNames()
     local themeDropdown = groupbox:AddDropdown("ThemeManager_ThemeList", {
@@ -222,8 +286,100 @@ function ThemeManager:CreateThemeManager(groupbox)
         Default = lib.Themes.CurrentName or "Exium",
     })
     themeDropdown:OnChanged(function(val)
-        if val then
+        if val and val ~= lib.Themes.CurrentName then
             self:ApplyTheme(val)
+        end
+    end)
+
+    groupbox:AddButton("Export Theme Code", function()
+        local code = self:ExportThemeCode()
+        if code and lib.Services and lib.Services.CopyToClipboard(code) then
+            lib:Notify({ Title = "Theme Share", Description = "Theme code copied to clipboard! Share it with friends.", Type = "Success", Time = 3.5 })
+        else
+            lib:Notify({ Title = "Theme Share", Description = "Clipboard copy not available.", Type = "Warning", Time = 3 })
+        end
+    end):AddButton("Import Theme Code", function()
+        local raw = lib.Services and lib.Services.ReadClipboard()
+        if not raw or raw == "" then
+            lib:Notify({ Title = "Theme Share", Description = "Clipboard is empty or unreadable.", Type = "Warning", Time = 3 })
+            return
+        end
+        local ok, res = self:ImportThemeCode(raw)
+        if ok then
+            lib:Notify({ Title = "Theme Imported", Description = "Applied shared theme: <b>" .. tostring(res) .. "</b>", Type = "Success", Time = 3.5 })
+        else
+            lib:Notify({ Title = "Import Failed", Description = tostring(res), Type = "Error", Time = 3.5 })
+        end
+    end)
+
+    groupbox:AddDivider("Background Image")
+
+    local savedBg = uiState and uiState.Get("BackgroundImage", "") or ""
+    local savedBgOp = math.floor(((uiState and uiState.Get("BackgroundOpacity", 0.28) or 0.28) * 100) + 0.5)
+
+    local bgInput = groupbox:AddInput("ThemeManager_BgImage", {
+        Text = "Custom Background URL / Asset ID",
+        Default = tostring(savedBg or ""),
+        Placeholder = "rbxassetid://... or https://...png",
+        Tooltip = "Supports rbxassetid://, numeric Roblox Image ID, or direct https:// PNG/JPG URL",
+    })
+
+    local bgOpacitySlider = groupbox:AddSlider("ThemeManager_BgOpacity", {
+        Text = "Background Opacity",
+        Default = math.clamp(savedBgOp, 5, 95),
+        Min = 5,
+        Max = 95,
+        Rounding = 0,
+        Suffix = "%",
+    })
+    bgOpacitySlider:OnChanged(function(v)
+        if lib.SetBackgroundOpacity then
+            lib:SetBackgroundOpacity(v / 100)
+        end
+    end)
+
+    groupbox:AddButton("Apply Background", function()
+        local src = tostring(bgInput.Value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if src == "" then
+            lib:Notify({ Title = "Background Image", Description = "Enter an Asset ID or image URL first.", Type = "Warning", Time = 3 })
+            return
+        end
+        if lib.SetBackgroundImage then
+            lib:SetBackgroundImage(src, bgOpacitySlider.Value / 100)
+            lib:Notify({ Title = "Background Applied", Description = "Custom window background updated.", Type = "Success", Time = 3 })
+        end
+    end):AddButton("Clear Background", function()
+        bgInput:SetValue("")
+        if lib.SetBackgroundImage then
+            lib:SetBackgroundImage("")
+            lib:Notify({ Title = "Background Cleared", Description = "Restored solid theme background.", Type = "Info", Time = 2.5 })
+        end
+    end)
+
+    groupbox:AddDivider("Window & Performance")
+
+    local savedAnim = uiState and uiState.Get("AnimationStyle", "Pop") or "Pop"
+    local animSeg = groupbox:AddSegmented("ThemeManager_AnimStyle", {
+        Text = "Window Animation Style",
+        Values = { "Pop", "Slide", "Fade", "Instant" },
+        Default = tostring(savedAnim),
+        Tooltip = "Controls how the main window animates when opened",
+    })
+    animSeg:OnChanged(function(style)
+        if lib.SetAnimationStyle then
+            lib:SetAnimationStyle(style)
+        end
+    end)
+
+    local savedPerf = uiState and (uiState.Get("PerformanceMode", false) == true) or (lib.Utility and lib.Utility.PerformanceMode == true)
+    local perfToggle = groupbox:AddToggle("ThemeManager_PerfMode", {
+        Text = "Performance Mode",
+        Default = savedPerf,
+        Tooltip = "Disables animations, outer drop shadow, ambient glow and blur for maximum FPS",
+    })
+    perfToggle:OnChanged(function(on)
+        if lib.SetPerformanceMode then
+            lib:SetPerformanceMode(on)
         end
     end)
 
@@ -259,10 +415,25 @@ function ThemeManager:CreateThemeManager(groupbox)
         lib:SetSoundEnabled(on)
     end)
 
-    groupbox:AddButton("Set as Default Theme", function()
-        local selected = lib.Options.ThemeManager_ThemeList and lib.Options.ThemeManager_ThemeList.Value or "Exium"
+    groupbox:AddButton("Set Default Theme", function()
+        local selected = lib.Themes.CurrentName or (lib.Options.ThemeManager_ThemeList and lib.Options.ThemeManager_ThemeList.Value) or "Exium"
         self:SaveDefault(selected)
         lib:Notify({ Title = "ThemeManager", Description = "Default theme set to " .. tostring(selected), Type = "Success", Time = 3 })
+    end):AddButton({
+        Text = "Reset UI Layout",
+        Risky = true,
+        DoubleClick = true,
+        Func = function()
+            if lib.ResetUIState then
+                lib:ResetUIState()
+            end
+            lib:Notify({ Title = "Layout Reset", Description = "Saved window position, size & UI state cleared. Re-open to apply defaults.", Type = "Info", Time = 4 })
+        end,
+    })
+
+    -- Keep ColorPickers synced whenever theme changes via Visual Theme Grid or API
+    lib.Themes.RegisterCallback(function()
+        self:_syncPickers()
     end)
 
     groupbox:AddDivider("Custom Themes")

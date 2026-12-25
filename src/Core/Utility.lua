@@ -256,13 +256,14 @@ function Utility.ApplyLiquidOptics(frame, radius, enabled)
 end
 
 -- ============================================================================
--- SMOOTH TWEEN ENGINE (Cancels conflicting tweens on same instance)
+-- SMOOTH TWEEN ENGINE (Cancels conflicting tweens + respects PerformanceMode)
 -- ============================================================================
 local activeTweens = setmetatable({}, { __mode = "k" })
+Utility.PerformanceMode = false
 
 function Utility.Tween(obj, duration, props, style, direction)
     if not obj then return nil end
-    if duration <= 0 then
+    if Utility.PerformanceMode or duration <= 0 then
         for k, v in pairs(props) do
             pcall(function() obj[k] = v end)
         end

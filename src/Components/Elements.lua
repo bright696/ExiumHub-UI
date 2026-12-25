@@ -3831,6 +3831,323 @@ function Elements.Attach(target, containerFrame, ctx)
     function target:AddCharacterPreview(cfg)
         return self:AddViewport(cfg)
     end
+
+    -- 24. ADD SORTABLE PRIORITY LIST (Reorder items up/down with live rank badges!)
+    function target:AddSortableList(idx, cfg)
+        if type(idx) == "table" then
+            cfg = idx
+            idx = cfg.Index or cfg.Text or ("Sortable_" .. tostring(math.random(1000, 9999)))
+        end
+        cfg = cfg or {}
+        local text = cfg.Text
+        local hasLabel = (text ~= nil and tostring(text) ~= "")
+        local initialValues = (type(cfg.Values) == "table") and table.clone(cfg.Values) or { "Priority 1", "Priority 2", "Priority 3" }
+
+        local holder = Utility.Create("Frame", {
+            Name = "SortableList_" .. tostring(idx),
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Utility.ListLayout(holder, 5)
+
+        if hasLabel then
+            local lbl = Utility.Create("TextLabel", {
+                Size = UDim2.new(1, -4, 0, 16),
+                BackgroundTransparency = 1,
+                Text = tostring(text),
+                Font = Themes.Font,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 11,
+                Parent = holder,
+            })
+            Themes.Register(lbl, { TextColor3 = "TextMuted" })
+        end
+
+        local listBox = Utility.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            ZIndex = 11,
+            Parent = holder,
+        })
+        Themes.Register(listBox, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(listBox, 8)
+        local stroke = Utility.Stroke(listBox, Themes.GetColor("Border"), 1, 0.4)
+        Themes.Register(stroke, { Color = "Border" })
+        Utility.Padding(listBox, 6, 6, 6, 6)
+        Utility.ListLayout(listBox, 4)
+
+        local sortable = {
+            Type = "SortableList",
+            Index = idx,
+            Text = tostring(text or idx),
+            Value = initialValues,
+            Holder = holder,
+            _callbacks = {},
+        }
+        if type(cfg.Callback) == "function" then
+            table.insert(sortable._callbacks, cfg.Callback)
+        end
+
+        local renderRows
+        local function fireChanged()
+            local snapshot = table.clone(sortable.Value)
+            for _, fn in ipairs(sortable._callbacks) do
+                task.spawn(fn, snapshot)
+            end
+        end
+
+        renderRows = function()
+            for _, child in ipairs(listBox:GetChildren()) do
+                if child:IsA("Frame") then child:Destroy() end
+            end
+            local total = #sortable.Value
+            for i, itemName in ipairs(sortable.Value) do
+                local row = Utility.Create("Frame", {
+                    Size = UDim2.new(1, 0, 0, 28),
+                    LayoutOrder = i,
+                    ZIndex = 12,
+                    Parent = listBox,
+                })
+                Themes.Register(row, { BackgroundColor3 = "SurfaceElevated" })
+                Utility.Corner(row, 6)
+                Utility.Stroke(row, Themes.GetColor("Border"), 1, 0.52)
+
+                -- Rank badge (#1, #2, ...)
+                local rankColor = (i == 1) and Themes.GetColor("Accent") or Themes.GetColor("SurfaceHover")
+                local rankBadge = Utility.Create("TextLabel", {
+                    Size = UDim2.fromOffset(24, 18),
+                    Position = UDim2.new(0, 6, 0.5, 0),
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundColor3 = rankColor,
+                    BackgroundTransparency = (i == 1) and 0.78 or 0.35,
+                    Text = "#" .. tostring(i),
+                    TextColor3 = (i == 1) and Themes.GetColor("Accent") or Themes.GetColor("TextMuted"),
+                    Font = Themes.FontBold,
+                    TextSize = 10,
+                    ZIndex = 13,
+                    Parent = row,
+                })
+                Utility.Corner(rankBadge, 5)
+
+                local nameLbl = Utility.Create("TextLabel", {
+                    Size = UDim2.new(1, -86, 1, 0),
+                    Position = UDim2.new(0, 36, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = tostring(itemName),
+                    Font = Themes.Font,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 13,
+                    Parent = row,
+                })
+                Themes.Register(nameLbl, { TextColor3 = "Text" })
+
+                -- Up / Down reorder buttons
+                local function makeOrderBtn(iconName, xOffset, disabled, onClick)
+                    local b = Utility.Create("TextButton", {
+                        Size = UDim2.fromOffset(20, 20),
+                        Position = UDim2.new(1, xOffset, 0.5, 0),
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        BackgroundTransparency = disabled and 1 or 0.65,
+                        Text = "",
+                        AutoButtonColor = false,
+                        ZIndex = 13,
+                        Parent = row,
+                    })
+                    Themes.Register(b, { BackgroundColor3 = "SurfaceHover" })
+                    Utility.Corner(b, 5)
+                    local ic = Icons.Create(b, iconName, 11, disabled and Themes.GetColor("TextDim") or Themes.GetColor("Text"), 14)
+                    if ic then
+                        ic.Position = UDim2.fromScale(0.5, 0.5)
+                        ic.AnchorPoint = Vector2.new(0.5, 0.5)
+                        ic.ImageTransparency = disabled and 0.55 or 0
+                    end
+                    if not disabled then
+                        b.MouseEnter:Connect(function() Utility.Tween(b, 0.1, { BackgroundTransparency = 0.15 }) end)
+                        b.MouseLeave:Connect(function() Utility.Tween(b, 0.1, { BackgroundTransparency = 0.65 }) end)
+                        b.MouseButton1Click:Connect(function()
+                            Utility.PlaySound("Click")
+                            onClick()
+                        end)
+                    end
+                end
+
+                makeOrderBtn("chevron-up", -28, i <= 1, function()
+                    sortable.Value[i], sortable.Value[i - 1] = sortable.Value[i - 1], sortable.Value[i]
+                    renderRows()
+                    fireChanged()
+                end)
+                makeOrderBtn("chevron-down", -5, i >= total, function()
+                    sortable.Value[i], sortable.Value[i + 1] = sortable.Value[i + 1], sortable.Value[i]
+                    renderRows()
+                    fireChanged()
+                end)
+            end
+        end
+
+        function sortable:SetValue(newList, silent)
+            if type(newList) ~= "table" then return end
+            self.Value = table.clone(newList)
+            renderRows()
+            if not silent then fireChanged() end
+        end
+
+        function sortable:OnChanged(fn)
+            if type(fn) == "function" then table.insert(self._callbacks, fn) end
+            return self
+        end
+
+        renderRows()
+        registerSearchable(ctx, holder, text or idx)
+        if idx and not ctx.IsFavorites then lib.Options[idx] = sortable end
+        return sortable
+    end
+
+    -- 25. ADD VISUAL THEME PALETTE GRID (2-Column Live Swatch Cards for All 21 Themes!)
+    function target:AddThemeGrid(cfg)
+        cfg = cfg or {}
+        local gridH = tonumber(cfg.Height) or 210
+        local onSelect = cfg.Callback
+
+        local wrap = Utility.Create("Frame", {
+            Name = "ThemePaletteGrid",
+            Size = UDim2.new(1, 0, 0, gridH),
+            ClipsDescendants = true,
+            ZIndex = 10,
+            Parent = containerFrame,
+        })
+        Themes.Register(wrap, { BackgroundColor3 = "InputBackground" })
+        Utility.Corner(wrap, 8)
+        local wrapStroke = Utility.Stroke(wrap, Themes.GetColor("Border"), 1, 0.4)
+        Themes.Register(wrapStroke, { Color = "Border" })
+
+        local scroll = Utility.Create("ScrollingFrame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 3,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ZIndex = 11,
+            Parent = wrap,
+        })
+        Themes.Register(scroll, { ScrollBarImageColor3 = "Accent" })
+        Utility.Padding(scroll, 7, 8, 8, 7)
+
+        Utility.Create("UIGridLayout", {
+            CellSize = UDim2.new(0.5, -4, 0, 50),
+            CellPadding = UDim2.fromOffset(6, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = scroll,
+        })
+
+        local cardRefs = {}
+        local names = Themes.GetNames()
+
+        local function syncActiveBorder()
+            local activeName = Themes.CurrentName
+            for tName, info in pairs(cardRefs) do
+                local isAct = (tName == activeName)
+                info.Stroke.Color = isAct and info.Accent or info.Border
+                info.Stroke.Thickness = isAct and 1.8 or 1
+                info.Stroke.Transparency = isAct and 0.02 or 0.45
+            end
+        end
+
+        for i, themeName in ipairs(names) do
+            local pal = Themes.BuiltIn[themeName]
+            if pal then
+                local tile = Utility.Create("TextButton", {
+                    Name = "ThemeCard_" .. themeName,
+                    BackgroundColor3 = pal.Background,
+                    Text = "",
+                    AutoButtonColor = false,
+                    LayoutOrder = i,
+                    ClipsDescendants = true,
+                    ZIndex = 12,
+                    Parent = scroll,
+                })
+                Utility.Corner(tile, 7)
+                local st = Utility.Stroke(tile, pal.Border, 1, 0.45)
+
+                -- Top mini surface strip
+                local strip = Utility.Create("Frame", {
+                    Size = UDim2.new(1, 0, 0, 18),
+                    BackgroundColor3 = pal.SurfaceElevated,
+                    BorderSizePixel = 0,
+                    ZIndex = 13,
+                    Parent = tile,
+                })
+
+                -- 3 color swatch dots (Accent, AccentSecondary, Text)
+                local dotColors = { pal.Accent, pal.AccentSecondary, pal.Text }
+                for dIdx, dCol in ipairs(dotColors) do
+                    local d = Utility.Create("Frame", {
+                        Size = UDim2.fromOffset(8, 8),
+                        Position = UDim2.new(0, 6 + (dIdx - 1) * 11, 0.5, 0),
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        BackgroundColor3 = dCol,
+                        ZIndex = 14,
+                        Parent = strip,
+                    })
+                    Utility.Corner(d, 4)
+                end
+
+                if pal.Glass then
+                    local glBadge = Utility.Create("TextLabel", {
+                        Size = UDim2.fromOffset(34, 12),
+                        Position = UDim2.new(1, -5, 0.5, 0),
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        BackgroundColor3 = pal.Accent,
+                        BackgroundTransparency = 0.72,
+                        Text = "GLASS",
+                        TextColor3 = pal.Text,
+                        Font = Themes.FontBold,
+                        TextSize = 7,
+                        ZIndex = 14,
+                        Parent = strip,
+                    })
+                    Utility.Corner(glBadge, 3)
+                end
+
+                Utility.Create("TextLabel", {
+                    Size = UDim2.new(1, -12, 0, 22),
+                    Position = UDim2.new(0, 6, 0, 23),
+                    BackgroundTransparency = 1,
+                    Text = themeName,
+                    TextColor3 = pal.Text,
+                    Font = Themes.FontBold,
+                    TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 14,
+                    Parent = tile,
+                })
+
+                cardRefs[themeName] = { Stroke = st, Accent = pal.Accent, Border = pal.Border }
+
+                tile.MouseButton1Click:Connect(function()
+                    Utility.PlaySound("Click")
+                    lib:SetTheme(themeName)
+                    if type(onSelect) == "function" then
+                        task.spawn(onSelect, themeName)
+                    end
+                end)
+            end
+        end
+
+        Themes.OnThemeChanged:Connect(function()
+            if wrap and wrap.Parent then syncActiveBorder() end
+        end)
+        syncActiveBorder()
+
+        return { Holder = wrap }
+    end
 end
 
 return Elements

@@ -6,6 +6,7 @@ local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
 local Locale = __exium_require("Core/Locale")
+local UIState = __exium_require("Core/UIState")
 local Notifications = __exium_require("Systems/Notifications")
 local Tooltip = __exium_require("Systems/Tooltip")
 local Dialog = __exium_require("Systems/Dialog")
@@ -13,12 +14,13 @@ local Overlays = __exium_require("Systems/Overlays")
 local Popovers = __exium_require("Systems/Popovers")
 local KeySystem = __exium_require("Systems/KeySystem")
 local Splash = __exium_require("Systems/Splash")
+local Widgets = __exium_require("Systems/Widgets")
 local Containers = __exium_require("Components/Containers")
 
 local UserInputService = Services.UserInputService
 
 local Library = {
-    Version = "2.0.0",
+    Version = "3.0.0",
     Name = "ExiumHub",
     Toggles = {},
     Options = {},
@@ -28,6 +30,8 @@ local Library = {
     Themes = Themes,
     Icons = Icons,
     Locale = Locale,
+    UIState = UIState,
+    Widgets = Widgets,
     Utility = Utility,
     Services = Services,
     _windows = {},
@@ -99,7 +103,56 @@ function Library:ShowSplash(cfg)
 end
 
 function Library:SetLanguage(lang)
-    return Locale.SetLanguage(lang)
+    local ok = Locale.SetLanguage(lang)
+    if ok then
+        UIState.Set("Language", Locale.Current)
+    end
+    return ok
+end
+
+function Library:CreateWidget(cfg)
+    return Widgets.Create(self, cfg)
+end
+
+function Library:SetAnimationStyle(style)
+    local s = tostring(style or "Pop")
+    UIState.Set("AnimationStyle", s)
+    for _, win in ipairs(self._windows) do
+        if win.SetAnimationStyle then
+            win:SetAnimationStyle(s)
+        end
+    end
+end
+
+function Library:SetPerformanceMode(enabled)
+    local on = (enabled == true)
+    Utility.PerformanceMode = on
+    UIState.Set("PerformanceMode", on)
+    for _, win in ipairs(self._windows) do
+        if win.SetPerformanceMode then
+            win:SetPerformanceMode(on)
+        end
+    end
+end
+
+function Library:SetBackgroundImage(source, opacity)
+    for _, win in ipairs(self._windows) do
+        if win.SetBackgroundImage then
+            win:SetBackgroundImage(source, opacity)
+        end
+    end
+end
+
+function Library:SetBackgroundOpacity(opacity)
+    for _, win in ipairs(self._windows) do
+        if win.SetBackgroundOpacity then
+            win:SetBackgroundOpacity(opacity)
+        end
+    end
+end
+
+function Library:ResetUIState()
+    UIState.Reset()
 end
 
 function Library:CreateKeySystem(cfg)

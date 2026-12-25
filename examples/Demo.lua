@@ -1,5 +1,5 @@
 -- ============================================================================
--- ExiumHub UI Library v2.0.0 | Complete All-Features Interactive Demo
+-- ExiumHub UI Library v3.0.0 | Complete All-Features Interactive Demo
 -- Run directly via:
 -- loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua?t=" .. tostring(os.time())))()
 -- ============================================================================
@@ -28,16 +28,16 @@ local Toggles = Library.Toggles
 local Options = Library.Options
 
 -- ============================================================================
--- 1. LOADING SPLASH SCREEN (v2.0)
+-- 1. LOADING SPLASH SCREEN (v3.0)
 -- ============================================================================
 Library:ShowSplash({
     Title = "ExiumHub",
-    Subtitle = "UI Library v2.0 • Full Feature Demo",
+    Subtitle = "UI Library v3.0 • Full Feature Demo",
     Duration = 1.4,
     Steps = {
-        "Initializing ExiumHub Core...",
-        "Loading 21 Themes & 830+ PNG Icons...",
-        "Preparing 3D Viewport & HUD Overlays...",
+        "Initializing ExiumHub v3.0 Core...",
+        "Restoring Saved Layout & 21 Visual Themes...",
+        "Preparing 3D Viewport & Floating Mini HUD Widgets...",
         "Ready to launch!",
     },
 })
@@ -70,16 +70,33 @@ local function track(c)
     return c
 end
 
--- Enable HUD Overlays
+-- Enable HUD Overlays + Custom Floating Mini HUD Widget (v3.0)
 Library:SetWatermarkVisibility(true)
 Library:SetKeybindListVisibility(true)
 
+local miniWidget = Library:CreateWidget({
+    Id = "DemoLiveMonitor",
+    Title = "Mini Monitor",
+    Icon = "activity",
+    Visible = true,
+    Position = UDim2.fromOffset(22, 210),
+    OnClose = function()
+        if Toggles.HudMiniWidget then
+            Toggles.HudMiniWidget:SetValue(false)
+        end
+    end,
+})
+local wFpsMetric = miniWidget:AddMetric("Framerate", "60 FPS", "Success")
+local wPingMetric = miniWidget:AddMetric("Network Ping", "0 ms", "Info")
+local wUpMetric = miniWidget:AddMetric("Session", "00:00", "Accent")
+local wFpsBar = miniWidget:AddBar("FPS Stability", 1, "Accent")
+
 -- ============================================================================
--- 2. CREATE MAIN WINDOW (14px Rounded, Drop Shadow, Ambient Glow, Responsive)
+-- 2. CREATE MAIN WINDOW (14px Rounded, Auto-Layout Persistence, Custom BG)
 -- ============================================================================
 local Window = Library:CreateWindow({
     Title = "ExiumHub",
-    Footer = "v2.0.0 • Complete Feature Demo",
+    Footer = "v3.0.0 • Complete Feature Demo",
     Icon = "terminal",
     Size = UDim2.fromOffset(770, 530),
     Center = true,
@@ -112,7 +129,7 @@ GamesBox:AddGameShowcase({
     FetchStatuses = true,
 })
 local liveBadge = GamesBox:AddBadge({
-    Text = "ExiumHub UI v2.0 • Tip: Right-click any Toggle, Slider or Button to Pin to Favorites!",
+    Text = "ExiumHub UI v3.0 • Open Settings for Visual Theme Grid, Theme Share Codes, Custom Background & Performance Mode!",
     Type = "Success",
 })
 
@@ -319,6 +336,24 @@ BasicBox:AddInput("NumericInputDemo", {
     Default = "100",
     Numeric = true,
     Placeholder = "Numbers only...",
+})
+
+BasicBox:AddDivider("Sortable Priority List (v3.0)")
+
+BasicBox:AddSortableList("DemoPriority", {
+    Text = "Action Priority Order",
+    Values = { "Closest Objective", "Low Health Alert", "High Value Loot", "Team Support", "Auto Collect" },
+    Tooltip = "Use the up/down arrows to reorder priority ranks; saved automatically in SaveManager configs!",
+    Callback = function(order)
+        if type(order) == "table" and order[1] then
+            Library:Notify({
+                Title = "Priority Updated",
+                Description = "Top priority is now: <b>#1 " .. tostring(order[1]) .. "</b>",
+                Type = "Info",
+                Time = 2.5,
+            })
+        end
+    end,
 })
 
 local SelectBox = ComponentsTab:AddRightGroupbox("Dropdowns, Pickers & Actions", "layers")
@@ -656,6 +691,11 @@ HudTab:AddToggle("HudMobilePill", {
     Default = false,
     Callback = function(v) Library:SetMobileButtonVisibility(v) end,
 })
+HudTab:AddToggle("HudMiniWidget", {
+    Text = "Mini HUD Widget (Draggable)",
+    Default = true,
+    Callback = function(v) miniWidget:SetVisible(v) end,
+})
 HudTab:AddToggle("CompactRailToggle", {
     Text = "Compact Sidebar Rail",
     Default = false,
@@ -760,16 +800,23 @@ track(RunService.RenderStepped:Connect(function()
         local mins = math.floor(elapsed / 60)
         local secs = elapsed % 60
 
+        local upStr = string.format("%02d:%02d", mins, secs)
         fpsStat:SetValue(tostring(fps) .. " FPS", fps >= 50 and "SMOOTH" or "LOW", fps >= 50 and "Success" or "Warning")
         pingStat:SetValue(tostring(ping) .. " ms", ping <= 100 and "GOOD" or "HIGH", ping <= 100 and "Info" or "Warning")
-        uptimeStat:SetValue(string.format("%02d:%02d", mins, secs))
+        uptimeStat:SetValue(upStr)
         fpsBar:SetValue(math.min(fps, 60), 60, tostring(fps) .. " FPS")
+
+        -- Sync Floating Mini HUD Widget
+        wFpsMetric:SetValue(tostring(fps) .. " FPS", fps >= 50 and "Success" or "Warning")
+        wPingMetric:SetValue(tostring(ping) .. " ms", ping <= 100 and "Info" or "Warning")
+        wUpMetric:SetValue(upStr, "Accent")
+        wFpsBar:SetValue(math.min(fps, 60) / 60, tostring(fps) .. " FPS")
     end
 end))
 
 Library:Notify({
-    Title = "ExiumHub UI v2.0 Demo",
-    Description = "Loaded! Press <b>RCtrl</b> to toggle, <b>Ctrl+K</b> to search, or <b>Right-Click</b> controls to Pin to Favorites.",
+    Title = "ExiumHub UI v3.0 Demo",
+    Description = "Loaded! Drag the <b>Mini Monitor</b> HUD, test <b>Priority List</b> in Components, or customize Themes & Background in <b>Settings</b>.",
     Type = "Success",
     Time = 5,
 })

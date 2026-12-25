@@ -136,6 +136,16 @@ SaveManager.Parser = {
             end
         end,
     },
+    SortableList = {
+        Save = function(idx, obj)
+            return { type = "SortableList", idx = idx, value = obj.Value }
+        end,
+        Load = function(idx, data, lib)
+            if lib.Options[idx] and type(data.value) == "table" then
+                lib.Options[idx]:SetValue(data.value)
+            end
+        end,
+    },
 }
 
 function SaveManager:SetLibrary(lib)
@@ -183,6 +193,10 @@ function SaveManager:IgnoreThemeSettings()
         "ThemeManager_GlassMode",
         "ThemeManager_DPIScale",
         "ThemeManager_Sounds",
+        "ThemeManager_BgImage",
+        "ThemeManager_BgOpacity",
+        "ThemeManager_AnimStyle",
+        "ThemeManager_PerfMode",
         "SaveManager_ConfigName",
         "SaveManager_ConfigList",
     })

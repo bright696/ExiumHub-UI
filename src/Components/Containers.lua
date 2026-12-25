@@ -6,6 +6,7 @@ local Utility = __exium_require("Core/Utility")
 local Themes = __exium_require("Core/Themes")
 local Icons = __exium_require("Core/Icons")
 local Locale = __exium_require("Core/Locale")
+local UIState = __exium_require("Core/UIState")
 local Elements = __exium_require("Components/Elements")
 
 local Players = Services.Players
@@ -27,7 +28,11 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
     })
     Themes.Register(card, {
         BackgroundColor3 = "SurfaceElevated",
-        BackgroundTransparency = function(cur) return cur.CardTransparency or 0 end,
+        BackgroundTransparency = function(cur)
+            if cur.Glass then return cur.CardTransparency or 0.28 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            return cur.CardTransparency or 0
+        end,
     })
     Utility.Corner(card, 10)
     local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.42)
@@ -233,6 +238,12 @@ local function createGroupbox(parentColumn, name, iconInput, ctx)
         end)
     end
 
+    if ctx.Window and ctx.Window._checkAutoStarCard then
+        task.defer(function()
+            ctx.Window:_checkAutoStarCard(groupbox)
+        end)
+    end
+
     local subCtx = {
         Library = ctx.Library,
         Window = ctx.Window,
@@ -267,7 +278,11 @@ local function createTabbox(parentColumn, title, ctx)
     })
     Themes.Register(card, {
         BackgroundColor3 = "SurfaceElevated",
-        BackgroundTransparency = function(cur) return cur.CardTransparency or 0 end,
+        BackgroundTransparency = function(cur)
+            if cur.Glass then return cur.CardTransparency or 0.28 end
+            if ctx.Window and ctx.Window._hasBgImage then return 0.22 end
+            return cur.CardTransparency or 0
+        end,
     })
     Utility.Corner(card, 10)
     local stroke = Utility.Stroke(card, Themes.GetColor("Border"), 1, 0.42)
@@ -406,15 +421,39 @@ function Containers.CreateWindow(library, opts)
     end
 
     local vp = Utility.GetViewportSize()
-    local clampedW = math.min(winSize.X.Offset, math.max(vp.X - 32, 460))
-    local clampedH = math.min(winSize.Y.Offset, math.max(vp.Y - 40, 340))
+    local persistState = (opts.PersistState ~= false)
+
+    -- Restore saved window size & position if Auto-Layout Persistence is enabled
+    local savedSize = persistState and UIState.Get("WindowSize", nil) or nil
+    local savedPos = persistState and UIState.Get("WindowPos", nil) or nil
+
+    local rawW = (type(savedSize) == "table" and tonumber(savedSize.W)) or winSize.X.Offset
+    local rawH = (type(savedSize) == "table" and tonumber(savedSize.H)) or winSize.Y.Offset
+    local clampedW = math.clamp(math.floor(rawW), 520, math.max(vp.X - 32, 520))
+    local clampedH = math.clamp(math.floor(rawH), 360, math.max(vp.Y - 40, 360))
+
     local initPos = opts.Position
-    if typeof(initPos) ~= "UDim2" then
+    if type(savedPos) == "table" and tonumber(savedPos.X) and tonumber(savedPos.Y) then
+        local px = math.clamp(tonumber(savedPos.X), 4, math.max(4, vp.X - 100))
+        local py = math.clamp(tonumber(savedPos.Y), 4, math.max(4, vp.Y - 60))
+        initPos = UDim2.fromOffset(math.floor(px), math.floor(py))
+    elseif typeof(initPos) ~= "UDim2" then
         if center then
             initPos = UDim2.fromOffset(math.floor((vp.X - clampedW) / 2), math.floor((vp.Y - clampedH) / 2))
         else
             initPos = UDim2.fromOffset(120, 80)
         end
+    end
+
+    -- Restore persisted AnimationStyle, PerformanceMode & Language
+    local savedAnim = persistState and UIState.Get("AnimationStyle", nil) or nil
+    local savedPerf = persistState and UIState.Get("PerformanceMode", nil) or nil
+    local savedLang = persistState and UIState.Get("Language", nil) or nil
+    if type(savedLang) == "string" and savedLang ~= "" then
+        Locale.SetLanguage(savedLang)
+    end
+    if savedPerf == true then
+        Utility.PerformanceMode = true
     end
 
     -- Soft Outer Drop Shadow (automatically synced with main Position, Size, and Visible)
@@ -428,7 +467,7 @@ function Containers.CreateWindow(library, opts)
         ImageTransparency = 0.48,
         ScaleType = Enum.ScaleType.Slice,
         SliceCenter = Rect.new(49, 49, 450, 450),
-        Visible = autoShow,
+        Visible = autoShow and (not Utility.PerformanceMode),
         ZIndex = 1,
         Parent = library._gui,
     })
@@ -449,11 +488,26 @@ function Containers.CreateWindow(library, opts)
     })
     Utility.Corner(main, 14)
 
+    -- Custom Background Image Layer inside main (supports rbxassetid://, numeric ID, or direct https:// URL!)
+    local hasBgImage = false
+    local bgImage = Utility.Create("ImageLabel", {
+        Name = "ExiumBackgroundImage",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Image = "",
+        ImageTransparency = 0.72,
+        ScaleType = Enum.ScaleType.Crop,
+        Visible = false,
+        ZIndex = 2,
+        Parent = main,
+    })
+    Utility.Corner(bgImage, 14)
+
     local function syncShadow()
         if not dropShadow or not dropShadow.Parent then return end
         dropShadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 46, main.Size.Y.Scale, main.Size.Y.Offset + 46)
         dropShadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 23, main.Position.Y.Scale, main.Position.Y.Offset - 23)
-        dropShadow.Visible = main.Visible
+        dropShadow.Visible = main.Visible and (not Utility.PerformanceMode)
     end
     library._connMgr:Add(main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
     library._connMgr:Add(main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
@@ -469,6 +523,7 @@ function Containers.CreateWindow(library, opts)
         Position = UDim2.new(0, 0, 0, 50),
         BackgroundTransparency = 0.90,
         BorderSizePixel = 0,
+        Visible = not Utility.PerformanceMode,
         ZIndex = 2,
         Parent = main,
     })
@@ -551,7 +606,7 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(header, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.32 or 0 end,
+        BackgroundTransparency = function(cur) return cur.Glass and 0.32 or (hasBgImage and 0.24 or 0) end,
     })
     Utility.Corner(header, 14)
 
@@ -566,7 +621,7 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(headerBottomMask, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
+        BackgroundTransparency = function(cur) return (cur.Glass or hasBgImage) and 1 or 0 end,
     })
 
     local headerBorder = Utility.Create("Frame", {
@@ -764,7 +819,7 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(sidebar, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 0.35 or 0 end,
+        BackgroundTransparency = function(cur) return cur.Glass and 0.35 or (hasBgImage and 0.24 or 0) end,
     })
     Utility.Corner(sidebar, 14)
 
@@ -787,11 +842,11 @@ function Containers.CreateWindow(library, opts)
     })
     Themes.Register(sideTopMask, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
+        BackgroundTransparency = function(cur) return (cur.Glass or hasBgImage) and 1 or 0 end,
     })
     Themes.Register(sideRightMask, {
         BackgroundColor3 = "Surface",
-        BackgroundTransparency = function(cur) return cur.Glass and 1 or 0 end,
+        BackgroundTransparency = function(cur) return (cur.Glass or hasBgImage) and 1 or 0 end,
     })
 
     local sideBorder = Utility.Create("Frame", {
@@ -918,13 +973,21 @@ function Containers.CreateWindow(library, opts)
         end
     end
 
-    Utility.MakeDraggable(header, main, library._connMgr)
+    Utility.MakeDraggable(header, main, library._connMgr, function(newPos)
+        if persistState then
+            UIState.Set("WindowPos", { X = newPos.X.Offset, Y = newPos.Y.Offset })
+        end
+    end)
 
     -- Window Object
     local window = {
         Frame = main,
         Visible = autoShow,
         Minimized = false,
+        AnimationStyle = tostring(savedAnim or opts.AnimationStyle or "Pop"), -- "Pop" | "Slide" | "Fade" | "Instant"
+        _hasBgImage = false,
+        _bgImageSource = "",
+        _bgImageOpacity = 0.28,
         _tabs = {},
         _activeTab = nil,
         _searchItems = {},
@@ -934,13 +997,16 @@ function Containers.CreateWindow(library, opts)
     }
 
     if resizeGrip then
-        Utility.MakeResizable(resizeGrip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr, function(_, newH)
+        Utility.MakeResizable(resizeGrip, main, Vector2.new(520, 360), Vector2.new(1180, 820), library._connMgr, function(newW, newH)
             if window.Minimized then
                 window.Minimized = false
                 body.Visible = true
             end
             if newH >= 200 then
                 window._savedHeight = newH
+            end
+            if persistState then
+                UIState.Set("WindowSize", { W = math.floor(newW), H = math.floor(newH) })
             end
         end)
     end
@@ -1019,6 +1085,7 @@ function Containers.CreateWindow(library, opts)
         if profileDispRef then profileDispRef.Visible = not sidebarCollapsed end
         if profileUserRef then profileUserRef.Visible = not sidebarCollapsed end
         if window._updateFavBadge then window._updateFavBadge() end
+        if persistState then UIState.Set("SidebarCollapsed", sidebarCollapsed) end
 
         task.delay(0.25, function()
             if self._activeTab then self:_syncSlidingIndicator(self._activeTab, true) end
@@ -1492,6 +1559,35 @@ function Containers.CreateWindow(library, opts)
         updateFavCountBadge()
     end
 
+    -- Persist starred card names so Favorite cards restore automatically next session!
+    local savedPinnedSet = {}
+    if persistState then
+        local savedList = UIState.Get("PinnedCards", {})
+        if type(savedList) == "table" then
+            for _, cname in ipairs(savedList) do
+                savedPinnedSet[tostring(cname)] = true
+            end
+        end
+    end
+
+    local function persistPinnedCards()
+        if not persistState then return end
+        local list = {}
+        for _, gb in ipairs(pinnedCards) do
+            table.insert(list, gb.Name)
+        end
+        UIState.Set("PinnedCards", list)
+    end
+
+    function window:_checkAutoStarCard(gb)
+        if gb and savedPinnedSet[gb.Name] and not pinnedCardSet[gb] then
+            pinnedCardSet[gb] = true
+            table.insert(pinnedCards, gb)
+            if gb._setStarVisual then gb._setStarVisual(true) end
+            updateFavCountBadge()
+        end
+    end
+
     function window:IsCardFavorited(gb)
         return pinnedCardSet[gb] == true
     end
@@ -1517,6 +1613,7 @@ function Containers.CreateWindow(library, opts)
             else
                 updateFavCountBadge()
             end
+            persistPinnedCards()
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Removed <b>" .. tostring(gb.Name) .. "</b> from Favorites.",
@@ -1533,6 +1630,7 @@ function Containers.CreateWindow(library, opts)
             else
                 updateFavCountBadge()
             end
+            persistPinnedCards()
             library:Notify({
                 Title = Locale.T("FavoritesTab"),
                 Description = "Added <b>" .. tostring(gb.Name) .. "</b> to Favorites!",
@@ -1655,15 +1753,123 @@ function Containers.CreateWindow(library, opts)
         end
     end
 
-    -- Window visibility & chrome methods
+    -- Window visibility, animation styles, performance mode & custom background image!
+    function window:SetAnimationStyle(styleName)
+        local valid = { Pop = true, Slide = true, Fade = true, Instant = true }
+        local st = valid[tostring(styleName)] and tostring(styleName) or "Pop"
+        self.AnimationStyle = st
+        if persistState then UIState.Set("AnimationStyle", st) end
+        return self
+    end
+
+    function window:SetPerformanceMode(enabled)
+        local on = (enabled == true)
+        Utility.PerformanceMode = on
+        dropShadow.Visible = main.Visible and (not on)
+        ambientGlow.Visible = not on
+        if on then setBlur(false) elseif self.Visible then setBlur(true) end
+        if persistState then UIState.Set("PerformanceMode", on) end
+        return self
+    end
+
+    function window:SetBackgroundImage(source, opacity)
+        local src = tostring(source or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local op = (opacity ~= nil) and math.clamp(tonumber(opacity) or 0.28, 0.05, 0.95) or self._bgImageOpacity
+        self._bgImageOpacity = op
+        self._bgImageSource = src
+
+        if src == "" then
+            hasBgImage = false
+            self._hasBgImage = false
+            bgImage.Visible = false
+            bgImage.Image = ""
+            if persistState then
+                UIState.Set("BackgroundImage", "")
+                UIState.Set("BackgroundOpacity", op)
+            end
+            Themes.Refresh(false)
+            return self
+        end
+
+        local function applyResolved(uri)
+            if not bgImage or not bgImage.Parent then return end
+            bgImage.Image = uri
+            bgImage.ImageTransparency = 1 - self._bgImageOpacity
+            bgImage.Visible = true
+            hasBgImage = true
+            self._hasBgImage = true
+            Themes.Refresh(false)
+        end
+
+        if persistState then
+            UIState.Set("BackgroundImage", src)
+            UIState.Set("BackgroundOpacity", op)
+        end
+
+        if src:match("^https?://") then
+            local getAssetFn = (type(getcustomasset) == "function" and getcustomasset)
+                or (type(getsynasset) == "function" and getsynasset)
+            if getAssetFn and type(writefile) == "function" then
+                task.spawn(function()
+                    Services.FS.EnsureFolder("ExiumHub/assets")
+                    local h = 5381
+                    for i = 1, #src do
+                        h = (h * 33 + string.byte(src, i)) % 2147483647
+                    end
+                    local file = "ExiumHub/assets/bg_" .. tostring(h) .. ".png"
+                    local okGet, bytes = pcall(function() return game:HttpGet(src) end)
+                    if okGet and type(bytes) == "string" and #bytes > 64 then
+                        pcall(writefile, file, bytes)
+                        local okUri, uri = pcall(getAssetFn, file)
+                        if okUri and type(uri) == "string" and uri ~= "" then
+                            applyResolved(uri)
+                        end
+                    end
+                end)
+            end
+        else
+            local uri = src
+            if tonumber(src) then
+                uri = "rbxassetid://" .. src
+            end
+            applyResolved(uri)
+        end
+        return self
+    end
+
+    function window:SetBackgroundOpacity(opacity)
+        local op = math.clamp(tonumber(opacity) or 0.28, 0.05, 0.95)
+        self._bgImageOpacity = op
+        if bgImage and bgImage.Visible then
+            bgImage.ImageTransparency = 1 - op
+        end
+        if persistState then UIState.Set("BackgroundOpacity", op) end
+        return self
+    end
+
     function window:Show()
         self.Visible = true
         main.Visible = true
-        setBlur(true)
+        syncShadow()
+        if not Utility.PerformanceMode then setBlur(true) end
+        local style = Utility.PerformanceMode and "Instant" or (self.AnimationStyle or "Pop")
         local sc = main:FindFirstChildOfClass("UIScale")
-        if sc then
-            sc.Scale = 0.96
-            Utility.Tween(sc, fadeTime, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        if style == "Instant" then
+            if sc then sc.Scale = 1 end
+        elseif style == "Pop" then
+            if sc then
+                sc.Scale = 0.94
+                Utility.Tween(sc, fadeTime, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            end
+        elseif style == "Slide" then
+            local targetPos = main.Position
+            main.Position = UDim2.new(targetPos.X.Scale, targetPos.X.Offset, targetPos.Y.Scale, targetPos.Y.Offset + 30)
+            Utility.Tween(main, fadeTime + 0.04, { Position = targetPos }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        elseif style == "Fade" then
+            if sc then
+                sc.Scale = 0.985
+                Utility.Tween(sc, fadeTime, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            end
         end
     end
 
@@ -1672,6 +1878,7 @@ function Containers.CreateWindow(library, opts)
         setBlur(false)
         if library._popovers then library._popovers:Close() end
         main.Visible = false
+        syncShadow()
     end
 
     function window:Toggle()
@@ -2073,15 +2280,25 @@ function Containers.CreateWindow(library, opts)
         window:Hide()
     end)
 
-    -- Auto-compact sidebar on small mobile viewports for responsive layout
-    if Services.UserInputService.TouchEnabled and vp.X < 740 then
+    -- Auto-compact sidebar on small mobile viewports or restore persisted collapsed state
+    local savedCollapsed = persistState and (UIState.Get("SidebarCollapsed", false) == true)
+    if savedCollapsed or (Services.UserInputService.TouchEnabled and vp.X < 740) then
         task.defer(function()
             window:SetSidebarCollapsed(true)
         end)
     end
 
+    -- Restore persisted or configured custom background image
+    local initBg = opts.BackgroundImage or (persistState and UIState.Get("BackgroundImage", "") or "")
+    local initBgOp = opts.BackgroundOpacity or (persistState and UIState.Get("BackgroundOpacity", 0.28) or 0.28)
+    if type(initBg) == "string" and initBg ~= "" then
+        window:SetBackgroundImage(initBg, initBgOp)
+    else
+        window._bgImageOpacity = math.clamp(tonumber(initBgOp) or 0.28, 0.05, 0.95)
+    end
+
     Utility.Create("UIScale", { Scale = 1, Parent = main })
-    if autoShow then setBlur(true) end
+    if autoShow and (not Utility.PerformanceMode) then setBlur(true) end
 
     -- Cleanup blur & shadow on library unload
     library:OnUnload(function()
