@@ -10701,7 +10701,11 @@ function Containers.CreateWindow(library, opts)
 
         for _, t in ipairs(self._tabs) do
             local isSel = (t == tab)
-            t.Page.Visible = isSel
+            if t.Root then
+                t.Root.Visible = isSel
+            else
+                t.Page.Visible = isSel
+            end
             Utility.Tween(t.Button, 0.18, {
                 BackgroundTransparency = isSel and 0.84 or 1,
             })
@@ -10736,14 +10740,19 @@ function Containers.CreateWindow(library, opts)
         end
     end)
 
-    -- Responsive Single-Column / Dual-Column Layout Switcher (Mobile & Narrow Resize Support!)
+    -- Responsive Single-Column / Dual-Column Layout Switcher (Mobile, Narrow Resize & Sticky Right Panel!)
     local isSingleColumn = false
     local function applyResponsiveLayout()
         local availW = pagesHolder.AbsoluteSize.X
         if availW <= 0 then return end
-        local wantSingle = (availW < 460)
-        isSingleColumn = wantSingle
         for _, t in ipairs(window._tabs) do
+            local stickyW = 0
+            if t.StickyRight and t.StickyRight.Visible then
+                stickyW = t._stickyWidth or 266
+            end
+            local scrollW = availW - stickyW
+            local wantSingle = (scrollW < 450)
+            isSingleColumn = wantSingle
             if t.Columns and t.LeftColumn and t.RightColumn then
                 local colLayout = t.Columns:FindFirstChildOfClass("UIListLayout")
                 if wantSingle then
@@ -10837,6 +10846,16 @@ function Containers.CreateWindow(library, opts)
         })
         Themes.Register(btnLbl, { TextColor3 = "TextMuted" })
 
+        -- Tab Root wrapper (holds scrollable Page + optional Sticky Right Panel!)
+        local tabRoot = Utility.Create("Frame", {
+            Name = "TabRoot_" .. name,
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Visible = false,
+            ZIndex = 5,
+            Parent = pagesHolder,
+        })
+
         -- Tab Page (Scrollable Dual-Column Layout + Optional Full-Width Header Slot)
         -- NOTE: UIPadding is placed on pageContainer (NOT ScrollingFrame) so cards stay 100% centered
         local page = Utility.Create("ScrollingFrame", {
@@ -10849,9 +10868,9 @@ function Containers.CreateWindow(library, opts)
             VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            Visible = false,
+            Visible = true,
             ZIndex = 5,
-            Parent = pagesHolder,
+            Parent = tabRoot,
         })
         Themes.Register(page, { ScrollBarImageColor3 = "Accent" })
 
@@ -10916,12 +10935,15 @@ function Containers.CreateWindow(library, opts)
             Label = btnLbl,
             Icon = iconInst,
             Indicator = indicator,
+            Root = tabRoot,
             Page = page,
             PageContainer = pageContainer,
             Columns = columns,
             LeftColumn = leftCol,
             RightColumn = rightCol,
             FullSlot = fullSlot,
+            StickyRight = nil,
+            _stickyWidth = 0,
         }
 
         if library._tooltip then
@@ -10955,6 +10977,28 @@ function Containers.CreateWindow(library, opts)
         end
         function tab:AddRightTabbox(tbName)
             return createTabbox(rightCol, tbName, tabCtx)
+        end
+
+        -- Sticky Right Side Panel (stays pinned in place while left settings scroll independently!)
+        function tab:AddStickyRightPanel(gbName, gbIcon, panelWidth)
+            local w = tonumber(panelWidth) or 268
+            if not self.StickyRight then
+                self._stickyWidth = w
+                page.Size = UDim2.new(1, -w, 1, 0)
+                local rail = Utility.Create("Frame", {
+                    Name = "StickyRightPanel",
+                    Size = UDim2.new(0, w, 1, 0),
+                    Position = UDim2.new(1, -w, 0, 0),
+                    BackgroundTransparency = 1,
+                    ZIndex = 6,
+                    Parent = tabRoot,
+                })
+                Utility.Padding(rail, 12, 14, 14, 2)
+                Utility.ListLayout(rail, 10)
+                self.StickyRight = rail
+                applyResponsiveLayout()
+            end
+            return createGroupbox(self.StickyRight, gbName or "Preview", gbIcon, tabCtx)
         end
 
         tabBtn.MouseEnter:Connect(function()

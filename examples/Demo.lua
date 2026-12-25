@@ -378,11 +378,12 @@ SelectBox:AddCodeBlock({
 SelectBox:AddPlayerCard(LocalPlayer)
 
 -- ============================================================================
--- TAB 3: 3D CHARACTER PREVIEW & WORLD STUDIO
+-- TAB 3: 3D CHARACTER PREVIEW (STICKY RIGHT PANEL!) & VISUAL / WORLD SETTINGS
 -- ============================================================================
-local PreviewBox = PreviewTab:AddLeftGroupbox("3D Character & Visual Preview", "user")
-local charPreview = PreviewBox:AddCharacterPreview({
-    Height = 265,
+-- Sticky Right Panel: stays ALWAYS visible beside your settings no matter how far down you scroll!
+local StickyPreviewBox = PreviewTab:AddStickyRightPanel("Live 3D Preview", "user", 272)
+local charPreview = StickyPreviewBox:AddCharacterPreview({
+    Height = 315,
     AutoRotate = true,
     BoxStyle = "Corner Box",
     BoxFill = true,
@@ -400,6 +401,18 @@ local charPreview = PreviewBox:AddCharacterPreview({
     GlowStyle = "Glow Shell",
     GlowTransparency = 0.55,
 })
+StickyPreviewBox:AddToggle("PrevAutoSpin", {
+    Text = "Auto-Rotate 3D Model",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ AutoRotate = v }) end,
+})
+StickyPreviewBox:AddButton("Refresh Character Clone", function()
+    charPreview:RefreshCharacter()
+    Library:Notify({ Title = "3D Preview", Description = "Reloaded character model.", Type = "Info", Time = 2 })
+end)
+
+-- Scrollable Settings on the Left (scroll all the way down while 3D Preview stays locked on the right!)
+local PreviewBox = PreviewTab:AddLeftGroupbox("Visual Overlay & Glow Settings", "eye")
 
 PreviewBox:AddSegmented("PrevBoxStyle", {
     Text = "Box Style",
@@ -553,17 +566,6 @@ PreviewBox:AddSlider("PrevArmorPct", {
     Suffix = "%",
     Callback = function(v) charPreview:SetPreviewOptions({ ArmorPercent = v / 100 }) end,
 })
-
-PreviewBox:AddToggle("PrevAutoSpin", {
-    Text = "Auto-Rotate 3D Model",
-    Default = true,
-    Callback = function(v) charPreview:SetPreviewOptions({ AutoRotate = v }) end,
-})
-
-PreviewBox:AddButton("Refresh Character Clone", function()
-    charPreview:RefreshCharacter()
-    Library:Notify({ Title = "3D Preview", Description = "Reloaded character model.", Type = "Info", Time = 2 })
-end)
 
 local WorldBox = PreviewTab:AddRightGroupbox("Live Lighting & Camera", "sun")
 WorldBox:AddSegmented("TimePreset", {
