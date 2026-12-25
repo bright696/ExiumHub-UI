@@ -1,8 +1,16 @@
-# ExiumHub UI Library
+# ExiumHub UI Library v2.0
 
 **ExiumHub UI**, Roblox için tasarlanmış, harici bağımlılığı olmayan, tek dosya (`loadstring`) ile GitHub üzerinden doğrudan çalıştırılabilen modern **Obsidian Dark & Liquid Glass** UI kütüphanesidir.
 
-Mevcut **Obsidian / Linoria API** yapısıyla (%100 drop-in) tam uyumludur; ek olarak **Liquid Glass optik efektleri**, **Command Palette (`Ctrl+K`)**, **canlı global arama**, **18+ bileşen**, **11 hazır tema**, **HUD overlay'leri**, **Modal diyaloglar**, **Mobil sürüklenebilir pill butonu** ve **JSON Pano (Clipboard) config paylaşımı** içerir.
+Mevcut **Obsidian / Linoria API** yapısıyla (%100 drop-in) tam uyumludur; ek olarak **830+ gerçek Lucide PNG ikonu**, **gerçek HD Discord PNG kartı**, **yumuşak tema geçişi (Theme Morphing)**, **dış gölge + ambient glow**, **kayan sekme göstergesi**, **3D karakter/model Viewport önizleme**, **yerleşik ExiumHub Key Sistemi**, **daraltılabilir sidebar**, **bildirim geçmişi merkezi**, **sağ tıkla Favorilere Sabitle**, **responsive mobil düzen**, **EN/TR çoklu dil** ve **Loading Splash ekranı** içerir.
+
+---
+
+## Tek Satırla Tüm Özellikleri Dene (Full v2.0 Demo)
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua?t=" .. tostring(os.time())))()
+```
 
 ---
 

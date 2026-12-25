@@ -1,0 +1,641 @@
+-- ============================================================================
+-- ExiumHub UI Library v2.0.0 | Complete All-Features Interactive Demo
+-- Run directly via:
+-- loadstring(game:HttpGet("https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/examples/Demo.lua?t=" .. tostring(os.time())))()
+-- ============================================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local Stats = game:GetService("Stats")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Clean up any prior demo instance if re-executed
+if type(_G.__ExiumDemoCleanup) == "function" then
+    pcall(_G.__ExiumDemoCleanup)
+end
+
+-- Load ExiumHub UI Library + Addons (cache-busted for instant latest version)
+local REPO = "https://raw.githubusercontent.com/bright696/ExiumHub-UI/main/"
+local CACHE = "?t=" .. tostring(os.time())
+local Library = loadstring(game:HttpGet(REPO .. "Library.lua" .. CACHE))()
+local ThemeManager = loadstring(game:HttpGet(REPO .. "addons/ThemeManager.lua" .. CACHE))()
+local SaveManager = loadstring(game:HttpGet(REPO .. "addons/SaveManager.lua" .. CACHE))()
+
+local Toggles = Library.Toggles
+local Options = Library.Options
+
+-- ============================================================================
+-- 1. LOADING SPLASH SCREEN (v2.0)
+-- ============================================================================
+Library:ShowSplash({
+    Title = "ExiumHub",
+    Subtitle = "UI Library v2.0 • Full Feature Demo",
+    Duration = 1.4,
+    Steps = {
+        "Initializing ExiumHub Core...",
+        "Loading 21 Themes & 830+ PNG Icons...",
+        "Preparing 3D Viewport & HUD Overlays...",
+        "Ready to launch!",
+    },
+})
+
+--[[ Optional: Require ExiumHub Key System BEFORE opening the main window:
+local ok, auth = Library:CreateKeySystem({
+    Title = "ExiumHub",
+    Subtitle = "Access Key Verification",
+    AutoVerify = true,
+})
+if not ok then return end
+]]
+
+-- Snapshot original environment so Unload restores everything cleanly
+local origLighting = {
+    ClockTime = Lighting.ClockTime,
+    Brightness = Lighting.Brightness,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+}
+local origFOV = Workspace.CurrentCamera and Workspace.CurrentCamera.FieldOfView or 70
+
+local connections = {}
+local unloaded = false
+local startTime = os.clock()
+
+local function track(c)
+    table.insert(connections, c)
+    return c
+end
+
+-- Enable HUD Overlays
+Library:SetWatermarkVisibility(true)
+Library:SetKeybindListVisibility(true)
+
+-- ============================================================================
+-- 2. CREATE MAIN WINDOW (14px Rounded, Drop Shadow, Ambient Glow, Responsive)
+-- ============================================================================
+local Window = Library:CreateWindow({
+    Title = "ExiumHub",
+    Footer = "v2.0.0 • Complete Feature Demo",
+    Icon = "terminal",
+    Size = UDim2.fromOffset(770, 530),
+    Center = true,
+    AutoShow = true,
+    Resizable = true,
+    ShowSearch = true,
+    ShowProfile = true,
+    NotifySide = "Right",
+    AccountPromo = true, -- Auto-shows centered ExiumHub Account Rewards popup for guest users
+})
+
+-- Sidebar Sections & Tabs
+Window:AddTabSection("OVERVIEW")
+local DashboardTab = Window:AddTab("Dashboard", "home")
+
+Window:AddTabSection("SHOWCASE")
+local ComponentsTab = Window:AddTab("Components", "sliders")
+local PreviewTab = Window:AddTab("3D Preview & World", "eye")
+
+Window:AddTabSection("SYSTEM")
+local SettingsTab = Window:AddTab("Settings", "settings")
+
+-- ============================================================================
+-- TAB 1: DASHBOARD (Marquee, Account Countdown, Square Discord Card, Language, Themes, Popups)
+-- ============================================================================
+local GamesBox = DashboardTab:AddFullGroupbox("ExiumHub Active Games Showcase", "gamepad-2")
+GamesBox:AddGameShowcase({
+    Title = "Supported Games (15 Active)",
+    Speed = 44,
+    FetchStatuses = true,
+})
+local liveBadge = GamesBox:AddBadge({
+    Text = "ExiumHub UI v2.0 • Tip: Right-click any Toggle, Slider or Button to Pin to Favorites!",
+    Type = "Success",
+})
+
+local AccountBox = DashboardTab:AddLeftGroupbox("Account & Live Telemetry", "user")
+AccountBox:AddExiumAccountCard({
+    FetchOnce = true,
+    TotalSeconds = 86400,
+    DemoSeconds = 82455, -- Fallback demo countdown if no saved ExiumHub/key.txt
+})
+local fpsStat = AccountBox:AddStatCard({ Title = "Client FPS", Value = "60 FPS", Badge = "SMOOTH", BadgeColor = "Success" })
+local pingStat = AccountBox:AddStatCard({ Title = "Network Ping", Value = "0 ms", Badge = "ONLINE", BadgeColor = "Info" })
+local uptimeStat = AccountBox:AddStatCard({ Title = "Session Uptime", Value = "00:00", Badge = "LIVE", BadgeColor = "Accent" })
+local fpsBar = AccountBox:AddProgressBar("FPS Stability", { Value = 60, Max = 60 })
+
+local CommunityBox = DashboardTab:AddRightGroupbox("Community", "discord")
+CommunityBox:AddDiscordCard({
+    Title = "ExiumHub Discord",
+    Subtitle = "discord.gg/EPd3t39G4m • Support & Updates",
+    Invite = "https://discord.gg/EPd3t39G4m",
+    Height = 164,
+})
+
+local QuickBox = DashboardTab:AddRightGroupbox("Quick Controls & Popups", "sparkles")
+QuickBox:AddSegmented("DemoLang", {
+    Text = "Language / Dil (Live)",
+    Values = { "EN", "TR" },
+    Default = "EN",
+    Callback = function(lang)
+        Library:SetLanguage(lang)
+        Library:Notify({
+            Title = (lang == "TR") and "Dil Guncellendi" or "Language Updated",
+            Description = (lang == "TR") and "Arayuz dili <b>Turkce</b> yapildi." or "Interface language set to <b>English</b>.",
+            Type = "Success",
+            Time = 2.5,
+        })
+    end,
+})
+
+QuickBox:AddSegmented("QuickTheme", {
+    Text = "Animated Theme Morph",
+    Values = { "Exium", "Glass", "Cyberpunk", "Gold" },
+    Default = "Exium",
+    Callback = function(choice)
+        local map = {
+            Exium = "Exium",
+            Glass = "Exium Liquid Glass",
+            Cyberpunk = "Cyberpunk",
+            Gold = "Obsidian Gold",
+        }
+        local name = map[choice] or choice
+        Library:SetTheme(name)
+        Library:Notify({
+            Title = "Theme Morphed",
+            Description = "Switched smoothly to <b>" .. name .. "</b>",
+            Type = "Info",
+            Time = 2.5,
+        })
+    end,
+})
+
+QuickBox:AddDivider("Interactive Panels")
+
+QuickBox:AddButton({
+    Text = "Key System Panel",
+    Primary = true,
+    Func = function()
+        Library:CreateKeySystem({
+            Title = "ExiumHub",
+            Subtitle = "Live Backend Key Verification",
+            AutoVerify = false,
+            WaitForKey = false,
+            OnSuccess = function()
+                Library:Notify({ Title = "Key Verified", Description = "Authenticated via ExiumHub API!", Type = "Success", Time = 4 })
+            end,
+        })
+    end,
+}):AddButton("Account Promo Popup", function()
+    Window:ShowAccountPromo()
+end)
+
+QuickBox:AddButton("Modal Input Dialog", function()
+    Window:Dialog({
+        Title = "Customize Status Banner",
+        Content = "Type a custom banner message below to test the centered Modal Dialog:",
+        Icon = "sparkles",
+        Input = {
+            Placeholder = "Enter status text...",
+            Default = "ExiumHub v2.0 • Running Smoothly",
+        },
+        Buttons = {
+            { Text = "Cancel", Style = "Secondary" },
+            {
+                Text = "Update Banner",
+                Style = "Primary",
+                Callback = function(val)
+                    if val and val ~= "" then
+                        liveBadge:SetStatus(val, "Accent")
+                        Window:SetFooter(val)
+                        Library:Notify({ Title = "Updated", Description = "Banner set to: " .. val, Type = "Success", Time = 3 })
+                    end
+                end,
+            },
+        },
+    })
+end):AddButton("Replay Splash", function()
+    task.spawn(function()
+        Library:ShowSplash({ Title = "ExiumHub", Subtitle = "v2.0 Loading Preview", Duration = 1.2 })
+    end)
+end)
+
+QuickBox:AddButton("Toast + Action", function()
+    Library:Notify({
+        Title = "Interactive Toast",
+        Description = "Hover to pause countdown! Also logged in the top-right Bell history.",
+        Type = "Success",
+        Time = 5,
+        Buttons = {
+            {
+                Text = "Awesome!",
+                Style = "Primary",
+                Callback = function()
+                    Library:Notify({ Title = "Clicked!", Description = "Toast button callback triggered.", Type = "Info", Time = 2.5 })
+                end,
+            },
+        },
+    })
+end):AddButton("Command Palette", function()
+    Library:OpenCommandPalette()
+end)
+
+-- ============================================================================
+-- TAB 2: ALL COMPONENTS (Right-Click any Toggle, Slider, or Button to Pin!)
+-- ============================================================================
+local BasicBox = ComponentsTab:AddLeftGroupbox("Toggles, Sliders & Inputs", "zap")
+BasicBox:AddParagraph({
+    Title = "Right-Click Pin to Favorites",
+    Content = "Right-click any Toggle, Slider, or Button below to pin it to your automatic <b>Favorites</b> tab at the top of the sidebar.",
+})
+
+BasicBox:AddToggle("MasterSwitch", {
+    Text = "Master Feature Toggle",
+    Default = true,
+    Tooltip = "Animated pill switch with chained KeyPicker and DependencyBox",
+}):AddKeyPicker("MasterKey", {
+    Default = "F",
+    Mode = "Toggle",
+    SyncToggleState = true,
+    Text = "Master Feature",
+})
+
+local MasterDep = BasicBox:AddDependencyBox()
+MasterDep:AddSlider("MasterPower", {
+    Text = "Power Level (Click value to type)",
+    Default = 75,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Tooltip = "Click '75%/100%' on the right to type an exact number!",
+})
+MasterDep:AddSlider("MasterSmooth", {
+    Text = "Compact Slider Variant",
+    Default = 42,
+    Min = 0,
+    Max = 100,
+    Compact = true,
+})
+MasterDep:SetupDependencies({ { Toggles.MasterSwitch, true } })
+
+BasicBox:AddCheckbox("CheckboxVariant", {
+    Text = "Checkbox Style Variant",
+    Default = true,
+    Tooltip = "Uses real PNG checkmark icon",
+})
+
+BasicBox:AddToggle("RiskyFeature", {
+    Text = "Experimental / Risky Toggle",
+    Risky = true,
+    Default = false,
+})
+
+BasicBox:AddRangeSlider("RangeDemo", {
+    Text = "Dual-Handle Range Slider",
+    Min = 0,
+    Max = 500,
+    Default = { Min = 60, Max = 320 },
+    Rounding = 0,
+    Suffix = "m",
+})
+
+BasicBox:AddInput("TextInputDemo", {
+    Text = "Text Input",
+    Placeholder = "Type anything and press Enter...",
+    Finished = true,
+    Callback = function(v)
+        if v ~= "" then
+            Library:Notify({ Title = "Input Received", Description = v, Type = "Info", Time = 2.5 })
+        end
+    end,
+})
+
+BasicBox:AddInput("NumericInputDemo", {
+    Text = "Numeric Only Input",
+    Default = "100",
+    Numeric = true,
+    Placeholder = "Numbers only...",
+})
+
+local SelectBox = ComponentsTab:AddRightGroupbox("Dropdowns, Pickers & Actions", "layers")
+
+SelectBox:AddDropdown("SingleDrop", {
+    Text = "Searchable Single Dropdown",
+    Values = { "Balanced", "Performance", "Cinematic", "Ultra", "Minimal", "Custom", "Studio", "Debug" },
+    Default = "Balanced",
+    Searchable = true,
+})
+
+SelectBox:AddDropdown("MultiDrop", {
+    Text = "Multi-Select Dropdown",
+    Values = { "Drop Shadow", "Ambient Glow", "Theme Morph", "3D Preview", "Favorites", "Localization", "Splash" },
+    Default = { "Drop Shadow", "Ambient Glow", "Theme Morph" },
+    Multi = true,
+    Searchable = true,
+})
+
+SelectBox:AddDropdown("PlayerDrop", {
+    Text = "Live Player Dropdown",
+    SpecialType = "Player",
+    AllowNull = true,
+})
+
+SelectBox:AddDivider("Color & Key Pickers")
+
+SelectBox:AddLabel("Accent Color (with Alpha)"):AddColorPicker("DemoColorAlpha", {
+    Default = Color3.fromRGB(99, 102, 241),
+    Title = "2D HSV + Alpha Picker",
+    Transparency = 0,
+})
+
+SelectBox:AddLabel("Hold Keybind (Right-click pill for mode)"):AddKeyPicker("DemoHoldKey", {
+    Default = "MB2",
+    Mode = "Hold",
+    Text = "Hold Action",
+})
+
+SelectBox:AddDivider("Buttons & Code Snippet")
+
+SelectBox:AddButton("Primary Action", function()
+    Library:Notify({ Title = "Action", Description = "Primary button clicked!", Type = "Success", Time = 2.5 })
+end):AddButton({
+    Text = "Reset (2x Click)",
+    Risky = true,
+    DoubleClick = true,
+    Func = function()
+        Library:Notify({ Title = "Confirmed", Description = "Double-click risky action executed!", Type = "Warning", Time = 3 })
+    end,
+})
+
+SelectBox:AddCodeBlock({
+    Code = 'local Library = loadstring(game:HttpGet("' .. REPO .. 'Library.lua"))()',
+})
+
+SelectBox:AddPlayerCard(LocalPlayer)
+
+-- ============================================================================
+-- TAB 3: 3D CHARACTER PREVIEW & WORLD STUDIO
+-- ============================================================================
+local PreviewBox = PreviewTab:AddLeftGroupbox("3D Character & Overlay Preview", "user")
+local charPreview = PreviewBox:AddCharacterPreview({
+    Height = 230,
+    AutoRotate = true,
+    ShowBox = true,
+    ShowName = true,
+    ShowHealth = true,
+    ShowDistance = true,
+})
+
+PreviewBox:AddToggle("PrevBox", {
+    Text = "Bounding Box Overlay",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Box = v }) end,
+}):AddColorPicker("PrevColor", {
+    Default = Color3.fromRGB(99, 102, 241),
+    Title = "Overlay Color",
+    Callback = function(c) charPreview:SetPreviewOptions({ Color = c }) end,
+})
+
+PreviewBox:AddToggle("PrevName", {
+    Text = "Name & Distance Tags",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Name = v, Distance = v }) end,
+})
+
+PreviewBox:AddToggle("PrevHealth", {
+    Text = "Health Bar Overlay",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ Health = v }) end,
+})
+
+PreviewBox:AddSlider("PrevHealthPct", {
+    Text = "Preview Health %",
+    Default = 85,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) charPreview:SetPreviewOptions({ HealthPercent = v / 100 }) end,
+})
+
+PreviewBox:AddToggle("PrevAutoSpin", {
+    Text = "Auto-Rotate 3D Model",
+    Default = true,
+    Callback = function(v) charPreview:SetPreviewOptions({ AutoRotate = v }) end,
+})
+
+PreviewBox:AddButton("Refresh Character Clone", function()
+    charPreview:RefreshCharacter()
+    Library:Notify({ Title = "3D Preview", Description = "Reloaded character model.", Type = "Info", Time = 2 })
+end)
+
+local WorldBox = PreviewTab:AddRightGroupbox("Live Lighting & Camera", "sun")
+WorldBox:AddSegmented("TimePreset", {
+    Text = "Atmosphere Preset",
+    Values = { "Original", "Day", "Sunset", "Night" },
+    Default = "Original",
+    Callback = function(p)
+        if p == "Original" then
+            Lighting.ClockTime = origLighting.ClockTime
+            Lighting.Brightness = origLighting.Brightness
+            Lighting.Ambient = origLighting.Ambient
+            Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
+            Options.ClockSlider:SetValue(origLighting.ClockTime, true)
+            Options.BrightSlider:SetValue(origLighting.Brightness, true)
+        elseif p == "Day" then
+            Options.ClockSlider:SetValue(13)
+            Options.BrightSlider:SetValue(2.4)
+        elseif p == "Sunset" then
+            Options.ClockSlider:SetValue(17.7)
+            Options.BrightSlider:SetValue(1.8)
+        elseif p == "Night" then
+            Options.ClockSlider:SetValue(0.5)
+            Options.BrightSlider:SetValue(0.6)
+        end
+    end,
+})
+
+WorldBox:AddSlider("ClockSlider", {
+    Text = "Clock Time",
+    Default = math.floor(origLighting.ClockTime * 10) / 10,
+    Min = 0,
+    Max = 24,
+    Rounding = 1,
+    Suffix = "h",
+    Callback = function(v) Lighting.ClockTime = v end,
+})
+
+WorldBox:AddSlider("BrightSlider", {
+    Text = "Brightness",
+    Default = math.clamp(origLighting.Brightness, 0, 5),
+    Min = 0,
+    Max = 5,
+    Rounding = 2,
+    Callback = function(v) Lighting.Brightness = v end,
+})
+
+WorldBox:AddSlider("CameraFovSlider", {
+    Text = "Camera Field of View",
+    Default = math.floor(origFOV + 0.5),
+    Min = 45,
+    Max = 120,
+    Rounding = 0,
+    Suffix = "°",
+    Callback = function(v)
+        if Workspace.CurrentCamera then
+            Workspace.CurrentCamera.FieldOfView = v
+        end
+    end,
+})
+
+WorldBox:AddToggle("ShadowsToggle", {
+    Text = "Global Shadows",
+    Default = origLighting.GlobalShadows,
+    Callback = function(v) Lighting.GlobalShadows = v end,
+})
+
+WorldBox:AddLabel("Ambient Color"):AddColorPicker("AmbientPicker", {
+    Default = origLighting.Ambient,
+    Title = "Lighting Ambient",
+    Callback = function(c) Lighting.Ambient = c end,
+})
+
+-- Nested Sub-Tabbox Demo (HUD Overlays + Notification Tester)
+local SubTabbox = PreviewTab:AddRightTabbox("HUD & Toasts")
+local HudTab = SubTabbox:AddTab("HUD Overlays")
+HudTab:AddToggle("HudWatermark", {
+    Text = "Watermark HUD",
+    Default = true,
+    Callback = function(v) Library:SetWatermarkVisibility(v) end,
+})
+HudTab:AddToggle("HudKeybinds", {
+    Text = "Active Keybinds HUD",
+    Default = true,
+    Callback = function(v) Library:SetKeybindListVisibility(v) end,
+})
+HudTab:AddToggle("HudMobilePill", {
+    Text = "Floating Toggle Pill",
+    Default = false,
+    Callback = function(v) Library:SetMobileButtonVisibility(v) end,
+})
+HudTab:AddToggle("CompactRailToggle", {
+    Text = "Compact Sidebar Rail",
+    Default = false,
+    Callback = function(v) Window:SetSidebarCollapsed(v) end,
+})
+
+local ToastTab = SubTabbox:AddTab("Notifications")
+ToastTab:AddButton("Info", function()
+    Library:Notify({ Title = "Information", Description = "Clean ExiumHub info toast.", Type = "Info", Time = 3.5 })
+end):AddButton("Success", function()
+    Library:Notify({ Title = "Success", Description = "Everything worked smoothly!", Type = "Success", Time = 3.5 })
+end)
+ToastTab:AddButton("Warning", function()
+    Library:Notify({ Title = "Warning", Description = "Review this setting carefully.", Type = "Warning", Time = 3.5 })
+end):AddButton("Error", function()
+    Library:Notify({ Title = "Error", Description = "Sample error notification.", Type = "Error", Time = 3.5 })
+end)
+
+-- ============================================================================
+-- TAB 4: SETTINGS (21 Themes, Liquid Glass, DPI Scale, SaveManager, RCtrl)
+-- ============================================================================
+local function cleanupAll()
+    if unloaded then return end
+    unloaded = true
+    for _, c in ipairs(connections) do
+        if c and c.Connected then
+            pcall(function() c:Disconnect() end)
+        end
+    end
+    pcall(function()
+        if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView = origFOV end
+        Lighting.ClockTime = origLighting.ClockTime
+        Lighting.Brightness = origLighting.Brightness
+        Lighting.GlobalShadows = origLighting.GlobalShadows
+        Lighting.Ambient = origLighting.Ambient
+        Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
+    end)
+    pcall(function() Library:Unload() end)
+end
+_G.__ExiumDemoCleanup = cleanupAll
+
+local MenuBox = SettingsTab:AddRightGroupbox("Menu Controls", "power")
+MenuBox:AddLabel("Menu Toggle Key"):AddKeyPicker("MenuKeybind", {
+    Default = "RightControl",
+    NoUI = true,
+    Text = "Menu Keybind",
+})
+Library.ToggleKeybind = Options.MenuKeybind
+
+MenuBox:AddDropdown("NotifySideSelect", {
+    Text = "Notification Side",
+    Values = { "Right", "Left" },
+    Default = "Right",
+    Callback = function(side)
+        if Library._notifications then
+            Library._notifications:SetSide(side)
+            Library:Notify({ Title = "Notifications", Description = "Stacked on " .. side .. " side.", Type = "Info", Time = 2.5 })
+        end
+    end,
+})
+
+MenuBox:AddButton({
+    Text = "Unload & Restore All",
+    Risky = true,
+    DoubleClick = true,
+    Func = cleanupAll,
+})
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+ThemeManager:SetFolder("ExiumHub")
+SaveManager:SetFolder("ExiumHub/Demo")
+
+ThemeManager:ApplyToTab(SettingsTab)
+SaveManager:BuildConfigSection(SettingsTab)
+pcall(function() SaveManager:LoadAutoloadConfig() end)
+
+-- ============================================================================
+-- LIVE TELEMETRY LOOP (FPS / Ping / Uptime)
+-- ============================================================================
+local frames = 0
+local lastTick = os.clock()
+
+track(RunService.RenderStepped:Connect(function()
+    if unloaded then return end
+    frames += 1
+    local now = os.clock()
+    if now - lastTick >= 0.5 then
+        local dt = now - lastTick
+        local fps = math.floor(frames / dt + 0.5)
+        frames = 0
+        lastTick = now
+
+        local ping = 0
+        pcall(function()
+            ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+        end)
+
+        local elapsed = math.floor(now - startTime)
+        local mins = math.floor(elapsed / 60)
+        local secs = elapsed % 60
+
+        fpsStat:SetValue(tostring(fps) .. " FPS", fps >= 50 and "SMOOTH" or "LOW", fps >= 50 and "Success" or "Warning")
+        pingStat:SetValue(tostring(ping) .. " ms", ping <= 100 and "GOOD" or "HIGH", ping <= 100 and "Info" or "Warning")
+        uptimeStat:SetValue(string.format("%02d:%02d", mins, secs))
+        fpsBar:SetValue(math.min(fps, 60), 60, tostring(fps) .. " FPS")
+    end
+end))
+
+Library:Notify({
+    Title = "ExiumHub UI v2.0 Demo",
+    Description = "Loaded! Press <b>RCtrl</b> to toggle, <b>Ctrl+K</b> to search, or <b>Right-Click</b> controls to Pin to Favorites.",
+    Type = "Success",
+    Time = 5,
+})
